@@ -14,10 +14,10 @@
             </ui:Button>
         </ui:VisualElement>
         <ui:ProgressBar value="22" title="" name="deregulationBar" style="align-self: stretch;"/>
-        <ui:Label text="" name="timer" style="align-self: stretch;"/>
+        <ui:Label text="" name="timer" class="hud-text" style="align-self: stretch;"/>
         <!-- Ajouts online (Théo) : rôle, phase, compte à rebours de la dernière chance, réticule et son retour de tir. -->
         <ui:Label text="" name="roleLabel" class="play-role" picking-mode="Ignore"/>
-        <ui:Label text="" name="phaseLabel" class="play-phase" picking-mode="Ignore"/>
+        <ui:Label text="" name="phaseLabel" class="play-phase hud-text" picking-mode="Ignore"/>
         <ui:Label text="" name="endCountdown" class="play-countdown" picking-mode="Ignore"/>
         <ui:VisualElement name="reticle" class="play-reticle" picking-mode="Ignore">
             <ui:VisualElement class="play-reticle__line play-reticle__line--horizontal" picking-mode="Ignore"/>

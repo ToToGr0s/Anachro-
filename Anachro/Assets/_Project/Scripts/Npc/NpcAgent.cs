@@ -20,13 +20,21 @@ namespace Anachronism.Npc
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
         public float BaseSpeed => _baseSpeed;
+        /// <summary>
+        /// Agent sur le NavMesh à la dernière boucle du manager. Hors NavMesh, l'agent ne peut recevoir aucun ordre.
+        /// Mis en cache une fois par frame : isOnNavMesh est un appel natif, lu aussi dans la recherche de groupes (n²).
+        /// </summary>
+        public bool IsOnNavMesh { get; private set; }
+
+        internal bool RefreshNavMeshState() => IsOnNavMesh = Agent != null && Agent.isOnNavMesh;
         public bool NeedsDestination => _state == State.Idle;
         public bool NeedsNextWaypoint => _state == State.Walking && !_isFinalWaypoint && !IsFollower
                                          && (_needsWaypointNow || (!Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance));
         public Vector3 Destination => _destination;
         public bool IsWalking => _state == State.Walking;
         public bool IsInGroup => Group != null;
-        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f;
+        // Hors NavMesh : FindNewGroups parcourt tous les PNJ, même ceux que la boucle a sautés.
+        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh;
         public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && _isFinalWaypoint
                                             && !Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance;
 
