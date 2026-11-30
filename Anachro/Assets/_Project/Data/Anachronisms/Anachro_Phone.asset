@@ -16,6 +16,6 @@ MonoBehaviour:
   _era: 4
   _size: 0
   _icon: {fileID: 0}
-  _mesh: {fileID: 0}
-  _material: {fileID: 0}
+  _mesh: {fileID: 4300124, guid: 3cefbbfe8c81fbb4283daa116169ef21, type: 3}
+  _material: {fileID: 2100000, guid: b64197dc3d942e44db8d6cd429d1417f, type: 2}
   _allowedSurfaces: -1

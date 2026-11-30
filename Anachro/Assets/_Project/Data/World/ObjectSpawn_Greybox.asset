@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 089e34998e75404408f380d2f27f8d07, type: 3}
   m_Name: ObjectSpawn_Greybox
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.World.ObjectSpawnSettings
-  _minCount: 15
+  _minCount: 50
   _maxCount: 200
-  _minSpacing: 0.75
-  _attemptsPerObject: 20
+  _minSpacing: 0.4
+  _attemptsPerObject: 50
   _surfaceLayers:
     serializedVersion: 2
     m_Bits: 1024
