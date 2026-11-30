@@ -104,6 +104,8 @@ namespace Anachronism.Network
 
         // Joueur de LD posé dans la map (Player_LD : contrôleur sans réseau) : il ferait doublon avec le vrai joueur
         // et sa caméra passerait devant. On l'éteint seulement pendant ce Play, la scène n'est pas modifiée.
+        // On éteint l'objet qui porte CharacterMovement (racine de Player_LD, caméra comprise), pas la racine de la
+        // hiérarchie : rangé sous un dossier de la map, c'est toute la map qui disparaîtrait.
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (scene.path != _mapPath)
@@ -114,7 +116,7 @@ namespace Anachronism.Network
                 foreach (CharacterMovement movement in root.GetComponentsInChildren<CharacterMovement>(true))
                 {
                     if (movement.GetComponentInParent<NetworkObject>(true) == null)
-                        movement.transform.root.gameObject.SetActive(false);
+                        movement.gameObject.SetActive(false);
                 }
             }
         }
