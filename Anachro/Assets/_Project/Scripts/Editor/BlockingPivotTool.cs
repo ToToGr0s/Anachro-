@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LevelTools.MeshCutting;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -131,11 +132,12 @@ namespace Anachronism.Editor
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
                 MeshFilter filter = renderer.GetComponent<MeshFilter>();
-                if (filter == null || filter.sharedMesh == null)
+                Mesh mesh = filter != null ? GetEditableMesh(filter) : null;
+                if (mesh == null)
                     continue;
 
-                Vector3 min = filter.sharedMesh.bounds.min;
-                Vector3 max = filter.sharedMesh.bounds.max;
+                Vector3 min = mesh.bounds.min;
+                Vector3 max = mesh.bounds.max;
                 for (int i = 0; i < 8; i++)
                 {
                     var corner = new Vector3((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
@@ -152,14 +154,21 @@ namespace Anachronism.Editor
             return hasBounds;
         }
 
+        // Objet découpé par Mesh Cutter : le MeshFilter affiche le résultat (avec le trou), généré à partir du mesh
+        // d'origine. C'est l'origine qu'il faut lire et décaler, sinon le trou est figé dans la copie.
+        private static Mesh GetEditableMesh(MeshFilter filter) =>
+            filter.TryGetComponent(out MeshCutTarget cutTarget) && cutTarget.SourceMesh != null
+                ? cutTarget.SourceMesh
+                : filter.sharedMesh;
+
         // Le mesh de la racine est dans l'espace de la racine : on décale ses sommets d'autant.
         private static bool TryShiftRootMesh(GameObject root, string prefabPath, Vector3 offset)
         {
             MeshFilter filter = root.GetComponent<MeshFilter>();
-            if (filter == null || filter.sharedMesh == null)
+            Mesh source = filter != null ? GetEditableMesh(filter) : null;
+            if (source == null)
                 return true;
 
-            Mesh source = filter.sharedMesh;
             string meshPath = GetMeshPath(prefabPath);
             // Déjà notre copie (outil relancé) : on la modifie sur place.
             bool isOwnCopy = AssetDatabase.GetAssetPath(source) == meshPath;
@@ -186,7 +195,11 @@ namespace Anachronism.Editor
                 AssetDatabase.CreateAsset(mesh, meshPath);
             }
 
-            filter.sharedMesh = mesh;
+            // Mesh Cutter recalcule le résultat (et son MeshCollider) à partir de la nouvelle origine.
+            if (root.TryGetComponent(out MeshCutTarget cutTarget))
+                cutTarget.SetSourceMesh(mesh);
+            else
+                filter.sharedMesh = mesh;
             if (root.TryGetComponent(out MeshCollider meshCollider) && meshCollider.sharedMesh == source)
                 meshCollider.sharedMesh = mesh;
             return true;

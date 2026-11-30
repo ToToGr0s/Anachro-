@@ -1,0 +1,7 @@
+{
+  "name": "com.leveltools.meshcutter",
+  "version": "0.2.0",
+  "displayName": "Mesh Cutter",
+  "description": "Découpe non destructive de n'importe quel mesh par des volumes extrudés (polygone libre), pour le level design. Fenêtre Tools > Mesh Cutter.",
+  "unity": "6000.0"
+}

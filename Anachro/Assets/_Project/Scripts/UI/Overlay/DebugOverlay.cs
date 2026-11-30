@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace Anachronism.UI
 {
     /// <summary>
-    /// Infos de debug affichées avec F1, dans tous les builds : ping, FPS, tick, joueurs, PNJ, phase.
+    /// Infos de debug affichées avec F1, dans tous les builds : FPS et limite (F2), ping, tick, joueurs, PNJ, phase.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class DebugOverlay : MonoBehaviour
@@ -71,7 +71,12 @@ namespace Anachronism.UI
         private void Refresh(float fps)
         {
             _text.Clear();
-            _text.Append("FPS : ").Append(Mathf.RoundToInt(fps)).Append('\n');
+            _text.Append("FPS : ").Append(Mathf.RoundToInt(fps)).Append("  (F2 : ");
+            if (DisplayController.IsFrameRateCapped)
+                _text.Append("limité à ").Append(DisplayController.CappedFrameRate).Append(')');
+            else
+                _text.Append("sans limite)");
+            _text.Append('\n');
 
             if (_networkManager == null || !_networkManager.IsClientStarted)
             {
