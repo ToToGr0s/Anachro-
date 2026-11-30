@@ -4,7 +4,7 @@
         <ui:Label text="" name="winningTeamText"/>
         <ui:Label text="" name="timelineText"/>
     </ui:GroupBox>
-    <ui:Label text="" name="winLossText" style="align-self: center;"/>
+    <ui:Label text="" name="winLossText" style="align-self: center; color: rgb(255, 255, 255); text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);"/>
     <!-- Ajout online (Théo) : relancer une partie avec les mêmes joueurs, hôte seul. -->
     <ui:Button text="rejouer" name="replayButton" style="position: absolute; top: 940px; left: 812px; width: 252px;"/>
     <ui:Label text="" name="replayStatus" style="position: absolute; top: 900px; left: 0; right: 0; -unity-text-align: middle-center;"/>

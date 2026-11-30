@@ -20,13 +20,15 @@ namespace Anachronism.Npc
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
         public float BaseSpeed => _baseSpeed;
+        /// <summary>Faux quand la map (et son NavMesh) se décharge : l'agent ne peut plus recevoir d'ordre.</summary>
+        public bool IsOnNavMesh => Agent.isOnNavMesh;
         public bool NeedsDestination => _state == State.Idle;
         public bool NeedsNextWaypoint => _state == State.Walking && !_isFinalWaypoint && !IsFollower
                                          && (_needsWaypointNow || (!Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance));
         public Vector3 Destination => _destination;
         public bool IsWalking => _state == State.Walking;
         public bool IsInGroup => Group != null;
-        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f;
+        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh;
         public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && _isFinalWaypoint
                                             && !Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance;
 

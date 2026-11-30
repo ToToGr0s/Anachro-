@@ -228,6 +228,11 @@ namespace Anachronism.Npc
                     continue;
                 }
 
+                // Fin de partie : la map se décharge avant les PNJ, SetDestination et remainingDistance
+                // écriraient une erreur par PNJ et par frame.
+                if (!npc.IsOnNavMesh)
+                    continue;
+
                 npc.Tick(dt);
 
                 if (npc.NeedsDestination)
@@ -260,6 +265,9 @@ namespace Anachronism.Npc
                     continue;
                 }
 
+                if (!group.Leader.IsOnNavMesh)
+                    continue;
+
                 if (group.Leader.IsLeaderAtGroupPoint)
                 {
                     Arrive(group);
@@ -269,6 +277,9 @@ namespace Anachronism.Npc
                 for (int i = 1; i < group.Count; i++)
                 {
                     NpcAgent follower = group.Members[i];
+                    if (!follower.IsOnNavMesh)
+                        continue;
+
                     Vector3 slot = GetSlotPosition(group, i);
                     Vector3 offset = slot - follower.Body.position;
                     offset.y = 0f;
