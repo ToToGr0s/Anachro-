@@ -75,6 +75,9 @@ namespace Anachronism.UI
         private int _shownPlayers = -1;
         // Réglages affichés aux joueurs (non-hôte) : texte reconstruit seulement quand ils changent.
         private (byte, byte, float, float) _shownSettings;
+        // Champs de l'hôte remplis : l'écran du lobby s'ouvre souvent avant que le MatchManager de la carte soit prêt,
+        // on les remplit dès qu'il l'est. Tant qu'ils sont vides, une modification enverrait des 0.
+        private bool _hasHostSettings;
         // Rôle d'une partie de test en solo, choisi par l'hôte seul dans le lobby.
         private PlayerRole _soloRole = PlayerRole.Guardian;
 
@@ -271,6 +274,7 @@ namespace Anachronism.UI
                     SetVisible(field, isHost);
                 SetVisible(_settingsSummary, !isHost);
                 _shownSettings = default;
+                _hasHostSettings = false;
                 if (isHost)
                     ShowHostSettings();
             }
@@ -301,6 +305,8 @@ namespace Anachronism.UI
 
             _startButton.text = hasEnded ? "Rejouer" : "Lancer la partie";
             _startButton.SetEnabled(match != null);
+            if (!_hasHostSettings && _networkManager.IsServerStarted)
+                ShowHostSettings();
             RefreshSettingsSummary(match);
 
             // Hôte seul : partie de test, il choisit son rôle. Même règle que celle appliquée au lancement par MatchManager.
@@ -364,13 +370,14 @@ namespace Anachronism.UI
             _scoutingField.SetValueWithoutNotify(Mathf.RoundToInt(settings.ScoutingDuration));
             _searchingField.SetValueWithoutNotify(Mathf.RoundToInt(settings.SearchingDuration / 60f));
             _lastChanceField.SetValueWithoutNotify(Mathf.RoundToInt(settings.LastChanceDuration));
+            _hasHostSettings = true;
         }
 
         // Validé en quittant le champ (pas à chaque chiffre tapé). MatchManager refuse pendant une manche ou si c'est invalide.
         private void OnSettingEdited(FocusOutEvent focusEvent)
         {
             MatchManager match = MatchManager.Instance;
-            if (match == null || !_networkManager.IsServerStarted)
+            if (match == null || !_networkManager.IsServerStarted || !_hasHostSettings)
                 return;
 
             MatchSettings current = match.GetNextSettingsServer();
