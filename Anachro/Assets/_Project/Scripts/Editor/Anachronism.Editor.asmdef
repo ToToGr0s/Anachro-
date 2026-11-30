@@ -3,6 +3,7 @@
     "rootNamespace": "Anachronism.Editor",
     "references": [
         "Anachronism.Runtime",
+        "LevelTools.MeshCutter",
         "FishNet.Runtime",
         "FishySteamworks",
         "Unity.AI.Navigation",

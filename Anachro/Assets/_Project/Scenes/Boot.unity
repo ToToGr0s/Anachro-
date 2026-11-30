@@ -617,7 +617,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.InGameUI
   isFugitive: 0
-  mainMenuScene: TitleScreen
+  mainMenuScene: Lobby
 --- !u!114 &1062278443
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -792,8 +792,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: FishNet.Runtime::FishNet.Component.Scenes.DefaultScene
   _enableGlobalScenes: 1
   _startInOffline: 1
-  _offlineScene: Assets/_Project/Scenes/TitleScreen.unity
-  _onlineScene: Assets/_Project/Scenes/Maps/Blocking.unity
+  _offlineScene: Assets/_Project/Scenes/Lobby.unity
+  _onlineScene: Assets/_Project/Scenes/Maps/Bar.unity
   _replaceScenes: 0
 --- !u!114 &1418230398
 MonoBehaviour:
@@ -931,8 +931,10 @@ MonoBehaviour:
   _maps:
   - DisplayName: Map_Greybox
     ScenePath: Assets/_Project/Scenes/Maps/Map_Greybox.unity
-  - DisplayName: Blocking
-    ScenePath: Assets/_Project/Scenes/Maps/Blocking.unity
+  - DisplayName: Bar
+    ScenePath: Assets/_Project/Scenes/Maps/Bar.unity
+  - DisplayName: "March\xE9"
+    ScenePath: "Assets/_Project/Scenes/Maps/March\xE9.unity"
 --- !u!114 &1418230406
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -945,7 +947,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 53c373b843834134489aee7191b4e6fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Network.OfflineSceneRouter
-  _titleScenePath: Assets/_Project/Scenes/TitleScreen.unity
+  _titleScenePath: Assets/_Project/Scenes/Lobby.unity
   _lobbyScenePath: Assets/_Project/Scenes/Lobby.unity
 --- !u!1 &1517669874
 GameObject:
@@ -990,7 +992,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9e346372a4c8f454aa416fc5a394148c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.VictoryMenu
-  mainMenuScene: TitleScreen
+  mainMenuScene: Lobby
   fugitiveWon: 0
   playerWon: 0
 --- !u!114 &1517669877
@@ -1062,7 +1064,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.UI.LobbyMenu
   _homeSceneName: Lobby
-  _backSceneName: MainMenu
+  _backSceneName: Lobby
 --- !u!114 &1729188266
 MonoBehaviour:
   m_ObjectHideFlags: 0
