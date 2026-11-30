@@ -49,6 +49,10 @@ namespace Anachronism.Npc
         private float[] _cumulativeAreas;
         private float _totalArea;
         private NetworkManager _networkManager; // null hors ligne (scène de test lancée sans Boot)
+        // Partie en ligne démarrée côté hôte : quand le serveur s'arrête, la boucle s'arrête avec lui.
+        private bool _isOnlineSession;
+        // PNJ déjà signalés hors NavMesh : un avertissement chacun, pas un par frame.
+        private readonly HashSet<NpcAgent> _offNavMeshWarned = new();
 
         private bool IsOnline => _networkManager != null && _networkManager.IsServerStarted;
 
@@ -62,6 +66,7 @@ namespace Anachronism.Npc
                 return;
             }
 
+            _isOnlineSession = IsOnline;
             _path = new NavMeshPath();
             _checkPath = new NavMeshPath();
             BuildTriangleData();
@@ -216,6 +221,15 @@ namespace Anachronism.Npc
 
         private void Update()
         {
+            // Fin de partie : l'hôte s'arrête, puis la map et son NavMesh se déchargent alors que les PNJ existent encore.
+            // Plus d'ordres à donner : sans cet arrêt, SetDestination et remainingDistance écrivaient une erreur
+            // par PNJ et par frame.
+            if (_isOnlineSession && !_networkManager.IsServerStarted)
+            {
+                enabled = false;
+                return;
+            }
+
             float dt = Time.deltaTime;
 
             for (int i = 0; i < _npcs.Count; i++)
@@ -224,15 +238,21 @@ namespace Anachronism.Npc
                 // Détruit sans passer par Despawn (arrêt du serveur, déchargement de la map).
                 if (npc == null)
                 {
+                    _offNavMeshWarned.Remove(npc);
                     _npcs.RemoveAt(i--);
                     continue;
                 }
 
-                // Fin de partie : la map se décharge avant les PNJ, SetDestination et remainingDistance
-                // écriraient une erreur par PNJ et par frame.
-                if (!npc.IsOnNavMesh)
+                // PNJ sorti du NavMesh en pleine partie : il ne peut recevoir aucun ordre (Tick en donne aussi), il
+                // attend d'y revenir. Signalé une fois pour ne pas rester figé sans explication.
+                if (!npc.RefreshNavMeshState())
+                {
+                    if (_offNavMeshWarned.Add(npc))
+                        Debug.LogWarning($"[NpcDestinationManager] {npc.Body.name} hors du NavMesh : immobile jusqu'à son retour dessus.", npc.Body);
                     continue;
+                }
 
+                _offNavMeshWarned.Remove(npc);
                 npc.Tick(dt);
 
                 if (npc.NeedsDestination)
@@ -265,8 +285,12 @@ namespace Anachronism.Npc
                     continue;
                 }
 
+                // Chef hors NavMesh : il ne mènera plus le groupe, chacun repart seul.
                 if (!group.Leader.IsOnNavMesh)
+                {
+                    Dissolve(group);
                     continue;
+                }
 
                 if (group.Leader.IsLeaderAtGroupPoint)
                 {
