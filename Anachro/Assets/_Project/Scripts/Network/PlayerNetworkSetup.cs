@@ -310,7 +310,8 @@ namespace Anachronism.Network
         }
 
         /// <summary>Appelé par MatchPlayerSpawner juste avant le spawn : l'avatar apparaît directement au bureau ou non.</summary>
-        [Server]
+        // Pas de [Server] : l'objet n'est pas encore réseau à ce moment, FishNet bloquerait l'appel (« server is not
+        // active ») et l'avatar ne serait jamais marqué au bureau. Seul MatchPlayerSpawner, côté hôte, l'appelle.
         public void SetSpawnedInOffice(bool isInOffice) => IsInOfficeServer = isInOffice;
 
         /// <summary>
