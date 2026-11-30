@@ -1,9 +1,9 @@
 {
   "dependencies": {
     "com.leveltools.meshcutter": {
-      "version": "file:D:/Project/Tools/Unity/com.leveltools.meshcutter",
+      "version": "file:com.leveltools.meshcutter",
       "depth": 0,
-      "source": "local",
+      "source": "embedded",
       "dependencies": {}
     },
     "com.rlabrecque.steamworks.net": {

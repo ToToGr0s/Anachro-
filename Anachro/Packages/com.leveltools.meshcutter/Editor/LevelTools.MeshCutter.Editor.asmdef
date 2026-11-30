@@ -1,0 +1,10 @@
+{
+    "name": "LevelTools.MeshCutter.Editor",
+    "rootNamespace": "LevelTools.MeshCutting.EditorTools",
+    "references": ["LevelTools.MeshCutter"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "noEngineReferences": false
+}
