@@ -7,10 +7,10 @@ Base : semaines « Quête Studio » du planning école (30 h/semaine/dev). Les h
 | Sem. | Dates | Bloc |
 |---|---|---|
 | S1 | 5–9 oct | ✅ fait |
-| **S2** | 12–16 oct | **en cours** |
-| S3 | 19–23 oct | |
+| S2 | 12–16 oct | ✅ fait |
+| S3 | 19–23 oct | ✅ fait |
 | — | 26 oct → 27 nov | cours + Quête I1 (pas de studio) |
-| S4 | 30 nov–4 déc | |
+| **S4** | 30 nov–4 déc | **en cours** |
 | S5 | 7–11 déc | |
 | S6 | 14–18 déc | |
 | — | vacances + 4–8 jan cours | |
