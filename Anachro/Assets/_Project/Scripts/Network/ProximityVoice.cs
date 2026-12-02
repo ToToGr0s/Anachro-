@@ -21,6 +21,9 @@ namespace Anachronism.Network
         private const string PushToTalkPrefKey = "Anachro.Voice.PushToTalk";
         // Bornes de la RPC (toute RPC client → serveur est hostile) : taille d'un paquet et cadence.
         private const int MaxPacketBytes = 8192;
+        // Un message non fiable doit tenir dans un paquet du transport (~1 Ko Tugboat, ~1,2 Ko Steam) : au-delà (voix
+        // accumulée après une saccade), il part en fiable, que FishNet sait découper.
+        private const int MaxUnreliableBytes = 1000;
         private const float MaxPacketsPerSecond = 30f;
         // Envoi groupé : 10 paquets par seconde, assez court pour ne pas s'entendre en retard.
         private const float SendInterval = 0.1f;
@@ -69,9 +72,9 @@ namespace Anachronism.Network
         public override void OnStartClient()
         {
             base.OnStartClient();
-            // On ne s'entend pas soi-même : seuls les avatars des autres jouent une voix.
-            if (!IsOwner)
-                StartPlayback();
+            // Aussi sur son propre avatar : on ne s'y entend jamais (l'hôte ne renvoie pas la voix à son auteur), mais la
+            // voix d'un capturé peut en sortir (SetVoiceOriginServer).
+            StartPlayback();
         }
 
         public override void OnStopClient()
@@ -116,7 +119,7 @@ namespace Anachronism.Network
                 || written == 0)
                 return;
 
-            VoiceServerRpc(new ArraySegment<byte>(_captureBuffer, 0, (int)written));
+            VoiceServerRpc(new ArraySegment<byte>(_captureBuffer, 0, (int)written), ChannelFor((int)written));
         }
 
         // RequireOwnership (par défaut) : on ne parle qu'avec sa propre voix. Taille et cadence bornées.
@@ -147,7 +150,7 @@ namespace Anachronism.Network
                 if ((listener.transform.position - from).sqrMagnitude > rangeSqr || !origin.Observers.Contains(listenerConnection))
                     continue;
 
-                origin.TargetPlayVoice(listenerConnection, data);
+                origin.TargetPlayVoice(listenerConnection, data, ChannelFor(data.Count));
             }
         }
 
@@ -179,6 +182,8 @@ namespace Anachronism.Network
                 }
             }
         }
+
+        private static Channel ChannelFor(int bytes) => bytes <= MaxUnreliableBytes ? Channel.Unreliable : Channel.Reliable;
 
         private void StartPlayback()
         {

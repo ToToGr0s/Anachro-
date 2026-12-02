@@ -144,7 +144,7 @@ namespace Anachronism.Network
                     WorldObject found = hit.GetComponentInParent<WorldObject>();
                     match.RegisterShot(-_tuning.GetDisruption(found.Definition.Size, match.CountVillainsServer()));
                     // Indice (T06-7) : avant le despawn, tant que la position de l'objet est connue.
-                    match.RevealPoserServer(found.transform.position);
+                    match.RevealPoserServer(found.NetworkObject);
                     DespawnShot(found);
                     break;
                 case ShotTargetKind.PeriodObject:

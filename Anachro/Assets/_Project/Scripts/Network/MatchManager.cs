@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Anachronism.World;
 using FishNet.Connection;
 using FishNet.Managing.Timing;
 using FishNet.Object;
@@ -44,11 +45,13 @@ namespace Anachronism.Network
         private readonly Dictionary<NetworkConnection, string> _addresses = new Dictionary<NetworkConnection, string>();
         // Joueurs partis en pleine partie, par adresse : ils retrouvent leur rôle s'ils reviennent avant la fin.
         private readonly Dictionary<string, AwayPlayer> _awayPlayers = new Dictionary<string, AwayPlayer>();
-        // Objets posés par les fugitifs : position de pose → poseur (indice T06-7). Côté serveur seulement : qui a posé
-        // quoi est un secret (règle réseau 3). Repéré par la position : ObjectSpawner (Olivier) crée l'objet pile au pivot
-        // donné et ne renvoie pas l'instance ; un objet posé ne bouge plus.
-        private readonly List<(Vector3 Position, NetworkConnection Placer)> _placements = new List<(Vector3, NetworkConnection)>();
+        // Objets posés par les fugitifs → poseur (indice T06-7). Côté serveur seulement : qui a posé quoi est un secret
+        // (règle réseau 3). Par l'objet lui-même : une entrée d'un objet disparu ne peut pas être prise pour une nouvelle
+        // pose au même endroit.
+        private readonly Dictionary<NetworkObject, NetworkConnection> _placements = new Dictionary<NetworkObject, NetworkConnection>();
+        // ObjectSpawner (Olivier) crée l'objet posé pile au pivot donné sans renvoyer l'instance : retrouvé par sa position.
         private const float PlacementMatchSqrDistance = 0.0001f;
+        private readonly List<NetworkObject> _staleKeys = new List<NetworkObject>();
         private MatchSettings _settings;
         // Réglages de la prochaine partie (T09) : préréglage selon le nombre de joueurs tant que l'hôte n'y a pas touché.
         private MatchSettings _nextSettings;
@@ -630,27 +633,45 @@ namespace Anachronism.Network
                 EndMatch(Winner.Villains);
         }
 
-        /// <summary>Hôte, après une pose validée (NetworkPlacement) : retient qui a posé l'objet créé à ce pivot.</summary>
+        /// <summary>
+        /// Hôte, juste après une pose validée (NetworkPlacement) : retient qui a posé l'objet créé à ce pivot.
+        /// Seulement à la pose (rare) : on y parcourt les objets réseau pour retrouver celui qui vient d'apparaître.
+        /// </summary>
         [Server]
-        public void RegisterPlacementServer(Vector3 pivot, NetworkConnection placer) => _placements.Add((pivot, placer));
+        public void RegisterPlacementServer(Vector3 pivot, NetworkConnection placer)
+        {
+            // Entrées d'objets disparus autrement que par un tir : retirées au passage.
+            _staleKeys.Clear();
+            foreach (NetworkObject placed in _placements.Keys)
+            {
+                if (placed == null || !placed.IsSpawned)
+                    _staleKeys.Add(placed);
+            }
+            foreach (NetworkObject stale in _staleKeys)
+                _placements.Remove(stale);
+
+            foreach (NetworkObject spawned in ServerManager.Objects.Spawned.Values)
+            {
+                if (!_placements.ContainsKey(spawned) && spawned.GetComponent<WorldObject>() != null
+                    && (spawned.transform.position - pivot).sqrMagnitude < PlacementMatchSqrDistance)
+                {
+                    _placements[spawned] = placer;
+                    return;
+                }
+            }
+
+            Debug.LogWarning("[MatchManager] Objet posé introuvable au pivot : pas d'indice possible pour lui (T06-7).", this);
+        }
 
         /// <summary>
         /// Hôte, quand un chasseur détruit un objet posé (NetworkShooting) : son poseur se dévoile en silhouette chez
         /// les chasseurs seulement (T06-7). Rien si le poseur est parti, capturé ou sans avatar, ou si l'objet vient de la map.
         /// </summary>
         [Server]
-        public void RevealPoserServer(Vector3 objectPosition)
+        public void RevealPoserServer(NetworkObject destroyed)
         {
-            NetworkConnection placer = null;
-            for (int i = 0; i < _placements.Count; i++)
-            {
-                if ((_placements[i].Position - objectPosition).sqrMagnitude < PlacementMatchSqrDistance)
-                {
-                    placer = _placements[i].Placer;
-                    _placements.RemoveAt(i);
-                    break;
-                }
-            }
+            if (destroyed == null || !_placements.Remove(destroyed, out NetworkConnection placer))
+                return;
 
             if (placer == null || !placer.IsActive || !IsActiveVillainServer(placer) || _presets == null)
                 return;
@@ -681,7 +702,7 @@ namespace Anachronism.Network
             if (poser == null)
                 return;
 
-            StartCoroutine(PoserSilhouette.Show(poser, seconds));
+            PoserSilhouette.Show(poser, seconds);
             PoserRevealed?.Invoke(poser, seconds);
         }
 
