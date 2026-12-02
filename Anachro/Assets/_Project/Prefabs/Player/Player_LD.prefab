@@ -12,13 +12,9 @@ PrefabInstance:
       propertyPath: m_Name
       value: Player_LD
       objectReference: {fileID: 0}
-    - target: {fileID: 5595452329960202124, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
-      propertyPath: m_Enabled
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5595452329960202124, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
-      propertyPath: m_Depth
-      value: 10
+    - target: {fileID: 3781064579449995875, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+      propertyPath: _addedNetworkObject
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 4673662947706412388, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
       propertyPath: m_Enabled
@@ -28,11 +24,27 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 6961015964762917232, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+    - target: {fileID: 5595452329960202124, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+      propertyPath: m_Depth
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 5595452329960202124, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
       propertyPath: m_Enabled
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6860906671407096613, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+      propertyPath: _placer
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 6860906671407096613, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6860906671407096613, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+      propertyPath: _hunterTool
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 6961015964762917232, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
       propertyPath: m_Enabled
       value: 1
       objectReference: {fileID: 0}
@@ -44,10 +56,12 @@ PrefabInstance:
     - {fileID: 765951197041507023, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     - {fileID: 3969182938739963823, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     - {fileID: 2587297866870453217, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+    - {fileID: 3781064579449995875, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     m_RemovedGameObjects:
     - {fileID: 7281196890802485186, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     - {fileID: 4581919383033754652, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     - {fileID: 7650865602896415800, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
+    - {fileID: 454643568122817537, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d405f0a9b0d3f0c43845426e7a50d774, type: 3}

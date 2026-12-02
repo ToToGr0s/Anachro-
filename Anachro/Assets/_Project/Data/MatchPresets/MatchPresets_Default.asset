@@ -24,3 +24,4 @@ MonoBehaviour:
     _largeReloadSeconds: 45
   _minPlayers: 2
   _poserRevealSeconds: 1
+  _voiceRange: 15
