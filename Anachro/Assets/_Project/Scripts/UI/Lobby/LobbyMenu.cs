@@ -65,6 +65,9 @@ namespace Anachronism.UI
         private IntegerField _scoutingField;
         private IntegerField _searchingField;
         private IntegerField _lastChanceField;
+        private IntegerField _reloadSmallField;
+        private IntegerField _reloadMediumField;
+        private IntegerField _reloadLargeField;
         private Label _settingsSummary;
 
         // Mis à jour au changement de scène : lire Scene.name dans Update allouerait une chaîne à chaque frame.
@@ -77,6 +80,10 @@ namespace Anachronism.UI
         // Champs de l'hôte remplis : l'écran du lobby s'ouvre souvent avant que le MatchManager de la carte soit prêt,
         // on les remplit dès qu'il l'est. Tant qu'ils sont vides, une modification enverrait des 0.
         private bool _hasHostSettings;
+        // Connexion arrivée jusqu'au bout : à l'arrêt, la partie s'est arrêtée (hôte parti) plutôt que jamais établie.
+        private bool _wasConnected;
+        private string _refusalReason;
+        private const string DisconnectedMessage = "La partie s'est arrêtée : l'hôte est parti ou la connexion a été perdue.";
         // Rôle d'une partie de test en solo, choisi par l'hôte seul dans le lobby.
         private PlayerRole _soloRole = PlayerRole.Guardian;
 
@@ -111,6 +118,9 @@ namespace Anachronism.UI
             _scoutingField = root.Q<IntegerField>("scouting-field");
             _searchingField = root.Q<IntegerField>("searching-field");
             _lastChanceField = root.Q<IntegerField>("last-chance-field");
+            _reloadSmallField = root.Q<IntegerField>("reload-small-field");
+            _reloadMediumField = root.Q<IntegerField>("reload-medium-field");
+            _reloadLargeField = root.Q<IntegerField>("reload-large-field");
             _settingsSummary = root.Q<Label>("settings-summary");
             _mapField.RegisterValueChangedCallback(OnMapChanged);
             foreach (IntegerField field in SettingFields())
@@ -165,6 +175,9 @@ namespace Anachronism.UI
             yield return _scoutingField;
             yield return _searchingField;
             yield return _lastChanceField;
+            yield return _reloadSmallField;
+            yield return _reloadMediumField;
+            yield return _reloadLargeField;
         }
 
         private void Start()
@@ -203,6 +216,7 @@ namespace Anachronism.UI
             _steamLobby.Failed += OnLobbyFailed;
             _steamLobby.LobbyChanged += OnLobbyChanged;
             _networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            MatchManager.JoinRefused += OnJoinRefused;
         }
 
         private void OnDestroy()
@@ -216,6 +230,7 @@ namespace Anachronism.UI
 
             if (_networkManager != null)
                 _networkManager.ClientManager.OnClientConnectionState -= OnClientConnectionState;
+            MatchManager.JoinRefused -= OnJoinRefused;
         }
 
         private void Update()
@@ -369,6 +384,9 @@ namespace Anachronism.UI
             _scoutingField.SetValueWithoutNotify(Mathf.RoundToInt(settings.ScoutingDuration));
             _searchingField.SetValueWithoutNotify(Mathf.RoundToInt(settings.SearchingDuration / 60f));
             _lastChanceField.SetValueWithoutNotify(Mathf.RoundToInt(settings.LastChanceDuration));
+            _reloadSmallField.SetValueWithoutNotify(Mathf.RoundToInt(settings.SmallReloadSeconds));
+            _reloadMediumField.SetValueWithoutNotify(Mathf.RoundToInt(settings.MediumReloadSeconds));
+            _reloadLargeField.SetValueWithoutNotify(Mathf.RoundToInt(settings.LargeReloadSeconds));
             _hasHostSettings = true;
         }
 
@@ -386,7 +404,10 @@ namespace Anachronism.UI
                 _scoutingField.value,
                 _searchingField.value * 60f,
                 _lastChanceField.value,
-                current.WrongShotPenalty);
+                current.WrongShotPenalty,
+                _reloadSmallField.value,
+                _reloadMediumField.value,
+                _reloadLargeField.value);
             SetStatus(match.TrySetNextSettings(edited, out string error) ? string.Empty : $"Réglage refusé : {error}.");
             ShowHostSettings();
         }
@@ -436,13 +457,26 @@ namespace Anachronism.UI
 
         private void OnClientConnectionState(ClientConnectionStateArgs args)
         {
+            if (args.ConnectionState == LocalConnectionState.Started)
+                _wasConnected = true;
             if (args.ConnectionState != LocalConnectionState.Stopped)
                 return;
 
             // Départ volontaire, y compris depuis les menus d'Hanaé (pause, fin de partie) : pas de message d'erreur.
-            if (!_steamLobby.IsLeavingOnPurpose)
-                SetStatus("Déconnecté de la partie.");
+            // Sinon on dit ce qui s'est passé : partie arrêtée (hôte parti, connexion perdue) ou connexion jamais établie
+            // (hôte introuvable, délai dépassé). Le transport ne donne pas la raison exacte.
+            if (_refusalReason != null)
+                SetStatus(_refusalReason);
+            else if (!_steamLobby.IsLeavingOnPurpose)
+                SetStatus(_wasConnected
+                    ? DisconnectedMessage
+                    : "Impossible de rejoindre la partie : hôte introuvable ou injoignable.");
+            _wasConnected = false;
+            _refusalReason = null;
         }
+
+        // Raison donnée par l'hôte juste avant de nous déconnecter : affichée au lieu du message générique.
+        private void OnJoinRefused(string reason) => _refusalReason = reason;
 
         private void SetStatus(string message) => _statusLabel.text = message;
 

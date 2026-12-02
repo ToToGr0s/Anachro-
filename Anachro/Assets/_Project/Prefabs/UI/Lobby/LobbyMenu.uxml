@@ -41,6 +41,9 @@
                 <ui:IntegerField name="scouting-field" label="Repérage (s)" class="setting" />
                 <ui:IntegerField name="searching-field" label="Chasse (min, cachée aux joueurs)" class="setting" />
                 <ui:IntegerField name="last-chance-field" label="Dernière chance (s)" class="setting" />
+                <ui:IntegerField name="reload-small-field" label="Recharge petit objet (s)" class="setting" />
+                <ui:IntegerField name="reload-medium-field" label="Recharge objet moyen (s)" class="setting" />
+                <ui:IntegerField name="reload-large-field" label="Recharge gros objet (s)" class="setting" />
                 <ui:Label name="settings-summary" class="info" />
             </ui:VisualElement>
             <ui:Button name="solo-role-button" text="Test solo : chasseur" class="button button--small" />

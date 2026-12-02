@@ -1,3 +1,4 @@
+using System.Globalization;
 using Anachronism.Gameplay;
 using FishNet.Object;
 using UnityEngine;
@@ -65,6 +66,24 @@ namespace Anachronism.Network
 
             _isModified = true;
             ObserversApply(JsonUtility.ToJson(_tuning));
+        }
+
+        /// <summary>
+        /// Hôte, au lancement d'une partie : recharges par taille choisies dans le lobby (T09), écrites dans GameplayTuning
+        /// chez tout le monde. GameplayTuning (code de Célian) n'a pas de setter : on écrit ses champs par leur nom JSON,
+        /// comme le panel F5. Rétabli en fin de partie avec le reste (OnPhaseChanged).
+        /// </summary>
+        [Server]
+        public void ApplyMatchReloadsServer(MatchSettings settings)
+        {
+            if (_tuning == null)
+                return;
+
+            JsonUtility.FromJsonOverwrite(
+                "{" + string.Format(CultureInfo.InvariantCulture, "\"_smallReloadSeconds\":{0},\"_mediumReloadSeconds\":{1},\"_largeReloadSeconds\":{2}",
+                    settings.SmallReloadSeconds, settings.MediumReloadSeconds, settings.LargeReloadSeconds) + "}",
+                _tuning);
+            BroadcastServer();
         }
 
         /// <summary>Hôte : retour aux valeurs de l'asset pour tout le monde.</summary>

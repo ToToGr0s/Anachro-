@@ -86,6 +86,9 @@ namespace Anachronism.Network
                 return;
             }
 
+            // Retenu côté hôte pour l'indice donné aux chasseurs quand l'objet sera détruit (T06-7).
+            match.RegisterPlacementServer(pivot, Owner);
+
             // Même recharge que le client (FugitivePlacer) : la pose dure, puis la taille posée fixe l'attente (T07-4).
             float wait = (_tuning.PlacementDuration + _tuning.GetReloadSeconds(definition.Size)) * _tuning.ServerCooldownTolerance;
             _nextPlaceTick = TimeManager.Tick + TimeManager.TimeToTicks(wait, TickRounding.RoundDown);

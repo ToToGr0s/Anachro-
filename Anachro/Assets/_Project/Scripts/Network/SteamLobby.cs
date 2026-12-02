@@ -21,6 +21,8 @@ namespace Anachronism.Network
         [SerializeField] private int _maxPlayers = 8;
         [Tooltip("Délai avant d'abandonner si Steam ne répond pas à une demande pour rejoindre.")]
         [SerializeField, Min(1f)] private float _joinTimeout = 15f;
+        [Tooltip("Silence (aucun paquet) au bout duquel un joueur ou l'hôte est considéré comme parti.")]
+        [SerializeField, Range(5, 60)] private ushort _connectionTimeoutSeconds = 20;
 
         private NetworkManager _networkManager;
         private Callback<LobbyCreated_t> _lobbyCreated;
@@ -61,6 +63,11 @@ namespace Anachronism.Network
         private void Awake()
         {
             _networkManager = GetComponent<NetworkManager>();
+
+            // T11 : un joueur ou un hôte qui plante (ni paquet ni déconnexion propre) est vu parti au bout de ce délai,
+            // au lieu des 60 s par défaut de FishNet. Dans tous les builds et dans l'éditeur.
+            _networkManager.ServerManager.SetRemoteClientTimeout(RemoteTimeoutType.Development, _connectionTimeoutSeconds);
+            _networkManager.ClientManager.SetRemoteServerTimeout(RemoteTimeoutType.Development, _connectionTimeoutSeconds);
         }
 
         private void Start()
