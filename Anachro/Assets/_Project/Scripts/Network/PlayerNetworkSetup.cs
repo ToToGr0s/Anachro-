@@ -315,8 +315,13 @@ namespace Anachronism.Network
         // le test remplace [Server] : sans serveur démarré, l'appel est ignoré.
         public void SetSpawnedInOffice(bool isInOffice)
         {
-            if (FishNet.InstanceFinder.IsServerStarted)
-                IsInOfficeServer = isInOffice;
+            if (!FishNet.InstanceFinder.IsServerStarted)
+            {
+                Debug.LogWarning("[PlayerNetworkSetup] SetSpawnedInOffice appelé sans serveur démarré : ignoré.", this);
+                return;
+            }
+
+            IsInOfficeServer = isInOffice;
         }
 
         /// <summary>

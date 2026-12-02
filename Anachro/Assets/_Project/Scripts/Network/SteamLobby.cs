@@ -34,6 +34,7 @@ namespace Anachronism.Network
         private CSteamID _joiningLobbyId = CSteamID.Nil;
         private float _joinDeadline;
         private bool _isLobbyClosedForMatch;
+        private LocalConnectionState _lastClientState = LocalConnectionState.Stopped;
 
         /// <summary>
         /// Le joueur a quitté la partie lui-même (LeaveGame), depuis n'importe quel menu : la déconnexion qui suit n'est
@@ -64,6 +65,11 @@ namespace Anachronism.Network
 
         private void Start()
         {
+            // Même sans Steam (partie locale) : IsLeavingOnPurpose doit être remis à faux à chaque connexion.
+            // LeaveLobby ne touche pas à l'API Steam quand elle n'est pas prête.
+            _networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            _networkManager.ServerManager.OnServerConnectionState += OnServerConnectionState;
+
             // Start et pas Awake : SteamService doit avoir initialisé l'API avant de créer les callbacks.
             // Steam lancé après le jeu n'est pas rattrapé : le menu demande de relancer.
             if (!IsSteamReady)
@@ -73,8 +79,6 @@ namespace Anachronism.Network
             _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnJoinRequested);
             _lobbyEntered = Callback<LobbyEnter_t>.Create(OnLobbyEntered);
             _lobbyChatUpdated = Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdated);
-            _networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
-            _networkManager.ServerManager.OnServerConnectionState += OnServerConnectionState;
 
             TryJoinFromCommandLine();
         }
@@ -154,12 +158,15 @@ namespace Anachronism.Network
         /// <summary>Quitte la partie (client ou hôte) et le lobby, ou annule une demande en cours.</summary>
         public void LeaveGame()
         {
-            // Sans client démarré (annulation pendant « Connexion… »), aucune déconnexion ne suivra.
-            IsLeavingOnPurpose = _networkManager.ClientManager.Started;
+            // État du transport, pas ClientManager.Started : un client encore en train de se connecter (annulation
+            // pendant « Connexion… ») doit aussi être arrêté, et son arrêt ne doit pas s'afficher comme une erreur.
+            // Client jamais démarré (attente de la réponse de Steam) : aucune déconnexion ne suivra.
+            bool isClientActive = _networkManager.TransportManager.Transport.GetConnectionState(false) != LocalConnectionState.Stopped;
+            IsLeavingOnPurpose = isClientActive;
             _joiningLobbyId = CSteamID.Nil;
             LeaveLobby();
 
-            if (_networkManager.ClientManager.Started)
+            if (isClientActive)
                 _networkManager.ClientManager.StopConnection();
 
             // true : prévient les clients pour qu'ils se déconnectent proprement au lieu d'attendre le timeout.
@@ -285,9 +292,12 @@ namespace Anachronism.Network
 
         private void OnClientConnectionState(ClientConnectionStateArgs args)
         {
-            // Remis à faux ici, pas à l'arrêt : LobbyMenu le lit à l'arrêt et l'ordre des abonnés n'est pas garanti.
-            if (args.ConnectionState == LocalConnectionState.Starting)
+            // Remis à faux au démarrage d'une nouvelle connexion, pas à l'arrêt : LobbyMenu le lit à l'arrêt et l'ordre des
+            // abonnés n'est pas garanti. Seulement depuis Stopped : Tugboat envoie aussi un Starting au milieu de l'arrêt
+            // d'une connexion annulée (Stopping → Starting → Stopped).
+            if (args.ConnectionState == LocalConnectionState.Starting && _lastClientState == LocalConnectionState.Stopped)
                 IsLeavingOnPurpose = false;
+            _lastClientState = args.ConnectionState;
 
             // Hôte parti ou déconnexion volontaire : on quitte le lobby pour ne pas y rester fantôme.
             // Côté hôte, c'est l'arrêt du serveur qui ferme le lobby (OnServerConnectionState).
