@@ -23,7 +23,7 @@ namespace Anachronism.Network
         [SerializeField, Min(1f)] private float _joinTimeout = 15f;
         [Tooltip("Silence (aucun paquet) au bout duquel un joueur ou l'hôte est considéré comme parti.")]
         // int et pas ushort : le Range d'Unity ne gère que int et float.
-        [SerializeField, Range(5, 60)] private int _connectionTimeoutSeconds = 20;
+        [SerializeField, Range(5, 60)] private int _connectionTimeoutSeconds = 30;
 
         private NetworkManager _networkManager;
         private Callback<LobbyCreated_t> _lobbyCreated;
