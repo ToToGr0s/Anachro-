@@ -19,5 +19,8 @@ MonoBehaviour:
     _searchingDuration: 300
     _lastChanceDuration: 60
     _wrongShotPenalty: 0.05
+    _smallReloadSeconds: 15
+    _mediumReloadSeconds: 30
+    _largeReloadSeconds: 45
   _minPlayers: 2
   _poserRevealSeconds: 1
