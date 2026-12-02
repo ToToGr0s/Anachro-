@@ -19,6 +19,7 @@ namespace Anachronism.Npc
         /// <summary>Racine du PNJ : l'objet que le NavMeshAgent déplace et que le réseau synchronise.</summary>
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
+        public NpcBehaviour Behaviour { get; private set; }
         public float BaseSpeed => _baseSpeed;
         /// <summary>
         /// Agent sur le NavMesh à la dernière boucle du manager. Hors NavMesh, l'agent ne peut recevoir aucun ordre.
@@ -29,14 +30,14 @@ namespace Anachronism.Npc
         internal bool RefreshNavMeshState() => IsOnNavMesh = Agent != null && Agent.isOnNavMesh;
         public bool NeedsDestination => _state == State.Idle;
         public bool NeedsNextWaypoint => _state == State.Walking && !_isFinalWaypoint && !IsFollower
-                                         && (_needsWaypointNow || (!Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance));
+                                         && (_needsWaypointNow || (!Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance));
         public Vector3 Destination => _destination;
         public bool IsWalking => _state == State.Walking;
         public bool IsInGroup => Group != null;
         // Hors NavMesh : FindNewGroups parcourt tous les PNJ, même ceux que la boucle a sautés.
         public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh;
         public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && _isFinalWaypoint
-                                            && !Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance;
+                                            && !Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance;
 
         internal NpcGroup Group { get; private set; }
         private bool IsFollower => Group != null && Group.Leader != this;
@@ -76,6 +77,7 @@ namespace Anachronism.Npc
         public void Init(NpcProfile profile)
         {
             InitVisual(profile, profile.WalkSpeed);
+            Behaviour = profile.Behaviour;
 
             Agent.speed = profile.WalkSpeed;
             Agent.acceleration = profile.Acceleration;
@@ -101,15 +103,21 @@ namespace Anachronism.Npc
             _skin.Apply(skin, _baseSpeed, Profile.SprintSpeedMultiplier);
         }
 
+        public void SetBehaviour(NpcBehaviour behaviour)
+        {
+            if (behaviour != null)
+                Behaviour = behaviour;
+        }
+
         public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isFinalWaypoint)
         {
             _destination = destination;
             _pendingTarget = firstWaypoint;
             _isFinalWaypoint = isFinalWaypoint;
-            _willPauseAtDestination = Random.value < Profile.PauseChance;
+            _willPauseAtDestination = Random.value < Behaviour.PauseChance;
 
             // Tout le trajet en sprint ?
-            _isSprinting = Random.value < Profile.SprintChance;
+            _isSprinting = Random.value < Behaviour.SprintChance;
             _stuckTimer = 0f;
             _burstTimer = -1f;
             _hasFaceTarget = false;
@@ -123,7 +131,7 @@ namespace Anachronism.Npc
                 return;
             }
 
-            _timer = Random.Range(Profile.ReactionDelayRange.x, Profile.ReactionDelayRange.y);
+            _timer = Random.Range(Behaviour.ReactionDelayRange.x, Behaviour.ReactionDelayRange.y);
             Agent.isStopped = true;
             _state = State.Reacting;
         }
@@ -285,14 +293,14 @@ namespace Anachronism.Npc
             {
                 if (HasArrived())
                 {
-                    float pause = _pauseOverride > 0f ? _pauseOverride : Random.Range(Profile.PauseDurationRange.x, Profile.PauseDurationRange.y);
+                    float pause = _pauseOverride > 0f ? _pauseOverride : Random.Range(Behaviour.PauseDurationRange.x, Behaviour.PauseDurationRange.y);
                     _pauseOverride = 0f;
                     Wait(pause);
                 }
                 return;
             }
 
-            if (!Agent.pathPending && Agent.remainingDistance <= Profile.WaypointReachDistance)
+            if (!Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance)
             {
                 LeaveGroup();
                 _skipNextReaction = true;
@@ -308,10 +316,10 @@ namespace Anachronism.Npc
             if (!_isSprinting)
             {
                 // Sprint ponctuel en plein trajet
-                if (Random.value < Profile.SprintBurstChancePerSecond * dt)
+                if (Random.value < Behaviour.SprintBurstChancePerSecond * dt)
                 {
                     _isSprinting = true;
-                    _burstTimer = Random.Range(Profile.SprintBurstDuration.x, Profile.SprintBurstDuration.y);
+                    _burstTimer = Random.Range(Behaviour.SprintBurstDuration.x, Behaviour.SprintBurstDuration.y);
                 }
             }
             else if (_burstTimer > 0f)
@@ -339,10 +347,10 @@ namespace Anachronism.Npc
             if (speed < 0.1f) return;
 
             // On court plus droit qu'on ne marche
-            float amount = Profile.WanderAmount * (_isSprinting ? 0.5f : 1f);
+            float amount = Behaviour.WanderAmount * (_isSprinting ? 0.5f : 1f);
 
             Vector3 right = Vector3.Cross(Vector3.up, vel / speed);
-            float lateral = Noise(0f, Profile.WanderFrequency) * amount * speed;
+            float lateral = Noise(0f, Behaviour.WanderFrequency) * amount * speed;
             Agent.Move(right * (lateral * dt));
         }
 
@@ -360,7 +368,7 @@ namespace Anachronism.Npc
             Vector3 v = Agent.velocity; v.y = 0f;
             if (v.sqrMagnitude < 0.05f) return;
 
-            float yawOffset = Noise(100f, Profile.WanderFrequency) * Profile.HeadingNoiseDegrees;
+            float yawOffset = Noise(100f, Behaviour.WanderFrequency) * Behaviour.HeadingNoiseDegrees;
             Quaternion target = Quaternion.Euler(0f, yawOffset, 0f) * Quaternion.LookRotation(v);
             Body.rotation = Quaternion.Slerp(Body.rotation, target, Profile.TurnSmoothing * dt);
         }
