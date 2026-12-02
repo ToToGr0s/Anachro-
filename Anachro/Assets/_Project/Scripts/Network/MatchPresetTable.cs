@@ -30,7 +30,13 @@ namespace Anachronism.Network
         [Tooltip("En dessous, la partie ne démarre pas. 2 pour les tests, 4 visé en jeu.")]
         [SerializeField, Min(2)] private int _minPlayers = 2;
 
+        public const float DefaultVoiceRange = 15f;
+
+        [Tooltip("Vocal de proximité (T10) : distance en mètres au-delà de laquelle on n'entend plus un joueur.")]
+        [SerializeField, Min(1f)] private float _voiceRange = DefaultVoiceRange;
+
         public int MinPlayers => _minPlayers;
+        public float VoiceRange => _voiceRange;
 
         public MatchSettings GetFor(int playerCount)
         {

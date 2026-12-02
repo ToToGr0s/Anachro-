@@ -68,6 +68,9 @@ namespace Anachronism.Network
 
         public GamePhase Phase => _phase.Value;
         /// <summary>Manche en cours (repérage, chasse, dernière chance) : hors lobby et écran de fin.</summary>
+        /// <summary>Portée du vocal de proximité (T10), lue par l'hôte pour relayer et par les clients pour l'atténuation.</summary>
+        public float VoiceRange => _presets != null ? _presets.VoiceRange : MatchPresetTable.DefaultVoiceRange;
+
         public bool IsPlayingPhase => _phase.Value == GamePhase.Scouting || _phase.Value == GamePhase.Searching || _phase.Value == GamePhase.LastChance;
         public float Degradation => IsSpawned ? ComputeDegradation(TimeManager.Tick) : 0f;
         public Winner Winner => _winner.Value;

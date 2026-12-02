@@ -20,3 +20,4 @@ MonoBehaviour:
     _lastChanceDuration: 60
     _wrongShotPenalty: 0.05
   _minPlayers: 2
+  _voiceRange: 15
