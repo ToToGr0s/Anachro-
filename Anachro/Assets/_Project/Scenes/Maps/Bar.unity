@@ -3616,7 +3616,7 @@ Transform:
   m_GameObject: {fileID: 497910596}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000052154064, y: 0.000000029802322, z: 0.000000014901161, w: 1}
-  m_LocalPosition: {x: -0.021510448, y: 0.29181895, z: -0.49997532}
+  m_LocalPosition: {x: -0.021510448, y: 0.29181895, z: -0.6}
   m_LocalScale: {x: 0.025123635, y: 0.099999994, z: 4}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3669,7 +3669,7 @@ Transform:
   m_GameObject: {fileID: 519868902}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000052154064, y: 0.000000029802322, z: 0.000000014901161, w: 1}
-  m_LocalPosition: {x: 0.11666975, y: 0.29181919, z: -0.49998105}
+  m_LocalPosition: {x: 0.11666975, y: 0.29181919, z: -0.6}
   m_LocalScale: {x: 0.025123635, y: 0.099999994, z: 4}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -6825,7 +6825,7 @@ Transform:
   m_GameObject: {fileID: 906177842}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000052154064, y: 0.000000029802322, z: 0.000000014901161, w: 1}
-  m_LocalPosition: {x: -0.20993775, y: 0.29181883, z: -0.49997342}
+  m_LocalPosition: {x: -0.20993775, y: 0.29181883, z: -0.6}
   m_LocalScale: {x: 0.025123635, y: 0.099999994, z: 4}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -7540,7 +7540,7 @@ Transform:
   m_GameObject: {fileID: 1015210235}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000052154064, y: 0.000000029802322, z: 0.000000014901161, w: 1}
-  m_LocalPosition: {x: 0.43071577, y: 0.29181987, z: -0.50000775}
+  m_LocalPosition: {x: 0.43071577, y: 0.29181987, z: -0.6}
   m_LocalScale: {x: 0.025123635, y: 0.099999994, z: 4}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -10741,7 +10741,7 @@ Transform:
   m_GameObject: {fileID: 1583874333}
   serializedVersion: 2
   m_LocalRotation: {x: -0.000000052154064, y: 0.000000029802322, z: 0.000000014901161, w: 1}
-  m_LocalPosition: {x: 0.27997372, y: 0.29181963, z: -0.49998868}
+  m_LocalPosition: {x: 0.27997372, y: 0.29181963, z: -0.6}
   m_LocalScale: {x: 0.025123635, y: 0.099999994, z: 4}
   m_ConstrainProportionsScale: 0
   m_Children: []

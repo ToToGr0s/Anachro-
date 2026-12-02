@@ -8,6 +8,7 @@ using Anachronism.World;
 using FishNet;
 using FishNet.Connection;
 using FishNet.Managing;
+using FishNet.Managing.Transporting;
 using FishNet.Object;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -41,6 +42,9 @@ namespace Anachronism.UI
         private const float CollidersRadius = 40f;
         // Texte de debug reconstruit 4 fois par seconde, pas à chaque OnGUI.
         private const float DebugRefreshInterval = 0.25f;
+        // Conditions du test réseau hebdo (T12) : paramètres de test, pas de l'équilibrage.
+        private const long DegradedLatencyMs = 120;
+        private const double DegradedPacketLoss = 0.02;
 
         private static readonly string[] TabNames = { "Réglages", "Triches", "Debug" };
 
@@ -251,8 +255,29 @@ namespace Anachronism.UI
             _showShots = GUILayout.Toggle(_showShots, " Afficher les rayons de tir de l'hôte");
             _showCapsules = GUILayout.Toggle(_showCapsules, " Afficher les capsules (joueurs, PNJ)");
             _showObjectBoxes = GUILayout.Toggle(_showObjectBoxes, " Afficher les boîtes des objets (anachronismes, objets de l'époque)");
+            DrawDegradedNetwork();
             GUILayout.Label("Les affichages cochés restent à l'écran panel fermé (F5).", _wrapStyle);
             GUILayout.Label(_debugText, _wrapStyle);
+        }
+
+        // T12 : test réseau hebdo à 120 ms et 2 % de perte. Le simulateur de FishNet retarde et perd seulement ce que
+        // CETTE instance envoie : coché chez un client, son ping monte d'environ 120 ms ; chez l'hôte, il touche tout
+        // le monde et FishNet double la latence. À cocher chez le client.
+        private void DrawDegradedNetwork()
+        {
+            if (_networkManager == null)
+                return;
+
+            LatencySimulator simulator = _networkManager.TransportManager.LatencySimulator;
+            bool isDegraded = simulator.GetEnabled();
+            bool wantsDegraded = GUILayout.Toggle(isDegraded,
+                $" Réseau dégradé (T12) : +{DegradedLatencyMs} ms, {DegradedPacketLoss * 100:0} % de perte, cette instance seulement");
+            if (wantsDegraded == isDegraded)
+                return;
+
+            simulator.SetLatency(DegradedLatencyMs);
+            simulator.SetPacketLoss(DegradedPacketLoss);
+            simulator.SetEnabled(wantsDegraded);
         }
 
         private void AppendMatchInfo()
