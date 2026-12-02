@@ -98,7 +98,8 @@ namespace Anachronism.Network
                 return;
 
             Keyboard keyboard = Keyboard.current;
-            bool wantsToTalk = !IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
+            bool wantsToTalk = !IsVoiceMuted(MatchManager.Instance)
+                && (!IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed));
             if (wantsToTalk != _isRecording)
             {
                 if (wantsToTalk)
@@ -129,6 +130,11 @@ namespace Anachronism.Network
             if (data.Count == 0 || data.Count > MaxPacketBytes)
                 return;
 
+            // Re-vérifié ici : le client a déjà coupé son micro, mais un client modifié peut envoyer quand même.
+            MatchManager match = MatchManager.Instance;
+            if (IsVoiceMuted(match))
+                return;
+
             float now = Time.unscaledTime;
             _packetBudget = Mathf.Min(MaxPacketsPerSecond, _packetBudget + (now - _lastPacketTime) * MaxPacketsPerSecond);
             _lastPacketTime = now;
@@ -136,7 +142,6 @@ namespace Anachronism.Network
                 return;
             _packetBudget -= 1f;
 
-            MatchManager match = MatchManager.Instance;
             float range = match != null ? match.VoiceRange : MatchPresetTable.DefaultVoiceRange;
             ProximityVoice origin = _originServer != null ? _originServer : this;
             Vector3 from = origin.transform.position;
@@ -182,6 +187,10 @@ namespace Anachronism.Network
                 }
             }
         }
+
+        // Choix de Théo : pas de vocal de proximité au lobby. Écran de fin et capturé : gardé.
+        // Sans MatchManager (test rapide en éditeur), la voix reste active.
+        private static bool IsVoiceMuted(MatchManager match) => match != null && match.Phase == GamePhase.Lobby;
 
         private static Channel ChannelFor(int bytes) => bytes <= MaxUnreliableBytes ? Channel.Unreliable : Channel.Reliable;
 
