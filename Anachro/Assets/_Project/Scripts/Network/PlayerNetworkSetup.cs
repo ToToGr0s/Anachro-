@@ -311,8 +311,13 @@ namespace Anachronism.Network
 
         /// <summary>Appelé par MatchPlayerSpawner juste avant le spawn : l'avatar apparaît directement au bureau ou non.</summary>
         // Pas de [Server] : l'objet n'est pas encore réseau à ce moment, FishNet bloquerait l'appel (« server is not
-        // active ») et l'avatar ne serait jamais marqué au bureau. Seul MatchPlayerSpawner, côté hôte, l'appelle.
-        public void SetSpawnedInOffice(bool isInOffice) => IsInOfficeServer = isInOffice;
+        // active ») et l'avatar ne serait jamais marqué au bureau. Seul MatchPlayerSpawner, côté hôte, l'appelle ;
+        // le test remplace [Server] : sans serveur démarré, l'appel est ignoré.
+        public void SetSpawnedInOffice(bool isInOffice)
+        {
+            if (FishNet.InstanceFinder.IsServerStarted)
+                IsInOfficeServer = isInOffice;
+        }
 
         /// <summary>
         /// Envoie l'avatar au bureau ou sur la carte (T19). Le mouvement est client-autoritaire (règle réseau 8) : seul

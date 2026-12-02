@@ -35,6 +35,11 @@ namespace Anachronism.Network
         private float _joinDeadline;
         private bool _isLobbyClosedForMatch;
 
+        /// <summary>
+        /// Le joueur a quitté la partie lui-même (LeaveGame), depuis n'importe quel menu : la déconnexion qui suit n'est
+        /// pas une erreur à afficher. Remis à faux à la connexion suivante.
+        /// </summary>
+        public bool IsLeavingOnPurpose { get; private set; }
         public bool IsSteamReady => SteamService.Instance != null && SteamService.Instance.IsInitialized;
         public bool IsInLobby => _lobbyId != CSteamID.Nil;
         public bool IsBusy => _isCreatingLobby || IsJoining;
@@ -149,6 +154,8 @@ namespace Anachronism.Network
         /// <summary>Quitte la partie (client ou hôte) et le lobby, ou annule une demande en cours.</summary>
         public void LeaveGame()
         {
+            // Sans client démarré (annulation pendant « Connexion… »), aucune déconnexion ne suivra.
+            IsLeavingOnPurpose = _networkManager.ClientManager.Started;
             _joiningLobbyId = CSteamID.Nil;
             LeaveLobby();
 
@@ -278,6 +285,10 @@ namespace Anachronism.Network
 
         private void OnClientConnectionState(ClientConnectionStateArgs args)
         {
+            // Remis à faux ici, pas à l'arrêt : LobbyMenu le lit à l'arrêt et l'ordre des abonnés n'est pas garanti.
+            if (args.ConnectionState == LocalConnectionState.Starting)
+                IsLeavingOnPurpose = false;
+
             // Hôte parti ou déconnexion volontaire : on quitte le lobby pour ne pas y rester fantôme.
             // Côté hôte, c'est l'arrêt du serveur qui ferme le lobby (OnServerConnectionState).
             if (args.ConnectionState == LocalConnectionState.Stopped && !_networkManager.IsServerStarted)

@@ -211,6 +211,7 @@ namespace Anachronism.Npc
         public void Despawn(NpcAgent npc)
         {
             _npcs.Remove(npc);
+            _offNavMeshWarned.Remove(npc);
             if (IsOnline)
                 _networkManager.ServerManager.Despawn(npc.Body.gameObject);
             else

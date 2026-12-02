@@ -67,7 +67,6 @@ namespace Anachronism.UI
         private IntegerField _lastChanceField;
         private Label _settingsSummary;
 
-        private bool _isLeaving;
         // Mis à jour au changement de scène : lire Scene.name dans Update allouerait une chaîne à chaque frame.
         private bool _isHomeScene;
         private MenuScreen _currentScreen = (MenuScreen)(-1);
@@ -425,12 +424,7 @@ namespace Anachronism.UI
 
         private void OnCopyClicked() => GUIUtility.systemCopyBuffer = _steamLobby.Code;
 
-        private void OnLeaveClicked()
-        {
-            // Sans client démarré (annulation pendant « Connexion… »), aucun Stopped n'arrivera pour remettre le drapeau.
-            _isLeaving = _networkManager.ClientManager.Started;
-            _steamLobby.LeaveGame();
-        }
+        private void OnLeaveClicked() => _steamLobby.LeaveGame();
 
         private void OnQuitClicked() => UnitySceneManager.LoadScene(_backSceneName);
 
@@ -445,10 +439,9 @@ namespace Anachronism.UI
             if (args.ConnectionState != LocalConnectionState.Stopped)
                 return;
 
-            if (!_isLeaving)
+            // Départ volontaire, y compris depuis les menus d'Hanaé (pause, fin de partie) : pas de message d'erreur.
+            if (!_steamLobby.IsLeavingOnPurpose)
                 SetStatus("Déconnecté de la partie.");
-
-            _isLeaving = false;
         }
 
         private void SetStatus(string message) => _statusLabel.text = message;
