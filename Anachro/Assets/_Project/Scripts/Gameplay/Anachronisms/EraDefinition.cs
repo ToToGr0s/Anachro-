@@ -9,7 +9,7 @@ namespace Anachronism.Gameplay
     {
         [SerializeField] private string _displayName;
         [SerializeField] private Era _era;
-        [SerializeField] private NpcSkinTable _npcs;
+        [SerializeField] private NpcProfile _npcs;
         // Listes figées par le game design plutôt que recalculées à chaque partie : on choisit ce qui apparaît et ce qui se pose.
         // Objets répartis sur la map au lancement : de cette époque.
         [SerializeField] private AnachronismDefinition[] _spawnedObjects = new AnachronismDefinition[0];
@@ -20,7 +20,7 @@ namespace Anachronism.Gameplay
 
         public string DisplayName => _displayName;
         public Era Era => _era;
-        public NpcSkinTable Npcs => _npcs;
+        public NpcProfile Npcs => _npcs;
         public IReadOnlyList<AnachronismDefinition> SpawnedObjects => _spawnedObjects;
         public IReadOnlyList<AnachronismDefinition> PlaceableObjects => _placeableObjects;
         public AudioClip Music => _music;

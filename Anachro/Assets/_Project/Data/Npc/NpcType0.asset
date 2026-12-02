@@ -13,16 +13,33 @@ MonoBehaviour:
   m_Name: NpcType0
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Npc.NpcProfile
   _prefab: {fileID: 3774926175398149242, guid: 05a108ad3ea831a4eab7c241b585c139, type: 3}
-  _modelPrefab: {fileID: 6252356961377389083, guid: 2db03e7c8a8135146b280e5da7e0289c, type: 3}
-  _animatorController: {fileID: 9100000, guid: e5f8f830c73a1d242b923028ec999572, type: 2}
-  _modelScale: 1
-  _modelHeightOffset: 0
-  _speedParameter: Speed
-  _animPlaybackSpeed: 1
+  _visuals:
+  - _name: TT_demo_female
+    _modelPrefab: {fileID: 6252356961377389083, guid: 2db03e7c8a8135146b280e5da7e0289c, type: 3}
+    _animatorController: {fileID: 9100000, guid: e5f8f830c73a1d242b923028ec999572, type: 2}
+    _speedParameter: Speed
+    _animPlaybackSpeed: 1
+  - _name: TT_demo_male_A
+    _modelPrefab: {fileID: 7478225697116208144, guid: 6fb37f825ee63264b9c2600bf1a52006, type: 3}
+    _animatorController: {fileID: 9100000, guid: 6551af83127adf64ca2fb8646f25f2b1, type: 2}
+    _speedParameter: Speed
+    _animPlaybackSpeed: 1
+  - _name: TT_demo_male_B
+    _modelPrefab: {fileID: 7447163605589988728, guid: 907fd825e3988774caab4234b943bf44, type: 3}
+    _animatorController: {fileID: 9100000, guid: 6551af83127adf64ca2fb8646f25f2b1, type: 2}
+    _speedParameter: Speed
+    _animPlaybackSpeed: 1
+  - _name: TT_demo_police
+    _modelPrefab: {fileID: 100166, guid: fdfb5e1c4a1b339489c0eddebb1ab872, type: 3}
+    _animatorController: {fileID: 9100000, guid: 6551af83127adf64ca2fb8646f25f2b1, type: 2}
+    _speedParameter: Speed
+    _animPlaybackSpeed: 1
+  _behaviours:
+  - {fileID: 11400000, guid: 4f73cdedb9d45b34f8a86b5108411dd0, type: 2}
+  _defaultBehaviour: {fileID: 11400000, guid: 4f73cdedb9d45b34f8a86b5108411dd0, type: 2}
   _playerMovement: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
   _acceleration: 28
   _speedChangeRate: 12
-  _behaviour: {fileID: 11400000, guid: 4f73cdedb9d45b34f8a86b5108411dd0, type: 2}
   _angularSpeed: 360
   _turnSmoothing: 10
   _radius: 0.35

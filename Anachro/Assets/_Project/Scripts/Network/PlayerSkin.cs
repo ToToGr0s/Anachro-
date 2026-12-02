@@ -13,7 +13,8 @@ namespace Anachronism.Network
     // Sur l'enfant « Network » du joueur ; le mesh va sous l'enfant « Model » (son Y règle la hauteur du mesh).
     public sealed class PlayerSkin : NetworkBehaviour
     {
-        [SerializeField] private NpcSkinTable _skins;
+        [Tooltip("Type de PNJ dont le joueur prend un visuel au hasard : la même liste que les PNJ, pour que le fugitif s'y fonde.")]
+        [SerializeField] private NpcProfile _npcType;
         [SerializeField] private PlayerControllerSettings _settings;
         [Tooltip("NpcSkin de l'enfant « Model ».")]
         [SerializeField] private NpcSkin _skin;
@@ -57,8 +58,8 @@ namespace Anachronism.Network
             base.OnStartServer();
 
             // Tiré par le serveur : un client ne choisit pas son apparence (il pourrait prendre la moins visible).
-            if (_skins != null && _skins.Count > 0)
-                _skinIndex.Value = (byte)Mathf.Min(_skins.RandomIndex(), byte.MaxValue);
+            if (_npcType != null && _npcType.VisualCount > 0)
+                _skinIndex.Value = (byte)Mathf.Min(_npcType.RandomVisualIndex(), byte.MaxValue);
 
             // Même vitesse de base que les PNJ (NpcProfile.WalkSpeed) : l'Animator passe marche/course aux mêmes seuils.
             if (_settings != null)
@@ -82,13 +83,13 @@ namespace Anachronism.Network
 
         private void ApplySkin()
         {
-            if (_skins == null || _settings == null)
+            if (_npcType == null || _settings == null)
             {
-                Debug.LogError($"[PlayerSkin] {name} : table de skins ou PlayerControllerSettings manquant, le joueur reste sans modèle.", this);
+                Debug.LogError($"[PlayerSkin] {name} : type de PNJ ou PlayerControllerSettings manquant, le joueur reste sans modèle.", this);
                 return;
             }
 
-            NpcProfile skin = _skins.Get(_skinIndex.Value);
+            NpcVisual skin = _npcType.GetVisual(_skinIndex.Value);
             if (skin == null)
                 return;
 

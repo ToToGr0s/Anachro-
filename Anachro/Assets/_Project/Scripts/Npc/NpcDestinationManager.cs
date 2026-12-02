@@ -116,9 +116,9 @@ namespace Anachronism.Npc
                 Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de PlayerControllerSettings, PNJ non créé.", profile);
                 return null;
             }
-            if (profile.Behaviour == null)
+            if (profile.DefaultBehaviour == null || profile.VisualCount == 0)
             {
-                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de NpcBehaviour, PNJ non créé.", profile);
+                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de comportement ou pas de visuel, PNJ non créé.", profile);
                 return null;
             }
 

@@ -17,7 +17,6 @@ namespace Anachronism.Network
         [SerializeField] private NpcAgent _agent;
         [Tooltip("Profils de comportement que ce prefab peut prendre. Seul l'index est envoyé aux clients.")]
         [SerializeField] private NpcProfile[] _profiles = new NpcProfile[0];
-        [SerializeField] private NpcSkinTable _skins;
         [Tooltip("Objet tenu (T04-5), même composant que sur le fugitif.")]
         [SerializeField] private HeldItem _heldItem;
 
@@ -64,7 +63,7 @@ namespace Anachronism.Network
             // Posées dans OnStartServer : elles partent avec le message de spawn, le client les a dès OnStartClient.
             _profileIndex.Value = (byte)index;
             _baseSpeed.Value = _agent.BaseSpeed;
-            RerollSkin();
+            _skinIndex.Value = (byte)Mathf.Min(_agent.VisualIndex, byte.MaxValue);
             if (_heldItem != null)
                 _heldItem.PickRandomPeriodItemServer();
         }
@@ -73,10 +72,10 @@ namespace Anachronism.Network
         [Server]
         public void RerollSkin()
         {
-            if (_skins == null || _skins.Count == 0)
+            if (_agent.Profile == null || _agent.Profile.VisualCount == 0)
                 return;
 
-            _skinIndex.Value = (byte)Mathf.Min(_skins.RandomIndex(), byte.MaxValue);
+            _skinIndex.Value = (byte)Mathf.Min(_agent.Profile.RandomVisualIndex(), byte.MaxValue);
         }
 
         public override void OnStartClient()
@@ -122,12 +121,10 @@ namespace Anachronism.Network
 
         private void ApplySkin()
         {
-            if (_skins == null || _agent.Profile == null)
+            if (_agent.Profile == null)
                 return;
 
-            NpcProfile skin = _skins.Get(_skinIndex.Value);
-            if (skin != null)
-                _agent.SetSkin(skin);
+            _agent.SetVisual(_skinIndex.Value);
         }
 
         private void Update()

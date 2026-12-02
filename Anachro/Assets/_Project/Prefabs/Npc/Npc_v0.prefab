@@ -405,10 +405,6 @@ MonoBehaviour:
   _agent: {fileID: 3774926175398149242}
   _profiles:
   - {fileID: 11400000, guid: 5d8bb9271e63cf04c92fcb6e8d64d2dc, type: 2}
-  - {fileID: 11400000, guid: cbba01cf75bd9fe418826c3e87396c27, type: 2}
-  - {fileID: 11400000, guid: 2ea1e59bf618ad14d976a3d078945169, type: 2}
-  - {fileID: 11400000, guid: f8125aae86fe9e14d898a7a1b12b0fa1, type: 2}
-  _skins: {fileID: 11400000, guid: 0de02c0d456cda74f8a7d16f69ca8e64, type: 2}
   _heldItem: {fileID: 1481080266970355080}
 --- !u!114 &1481080266970355080
 MonoBehaviour:
@@ -441,7 +437,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 99d082c2678a4a71b2f976f0676ce560, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Network.HitFlash
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 8538370366875570768}

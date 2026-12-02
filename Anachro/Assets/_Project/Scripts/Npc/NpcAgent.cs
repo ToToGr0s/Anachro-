@@ -20,6 +20,7 @@ namespace Anachronism.Npc
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
         public NpcBehaviour Behaviour { get; private set; }
+        public int VisualIndex { get; private set; }
         public float BaseSpeed => _baseSpeed;
         /// <summary>
         /// Agent sur le NavMesh à la dernière boucle du manager. Hors NavMesh, l'agent ne peut recevoir aucun ordre.
@@ -77,7 +78,8 @@ namespace Anachronism.Npc
         public void Init(NpcProfile profile)
         {
             InitVisual(profile, profile.WalkSpeed);
-            Behaviour = profile.Behaviour;
+            SetVisual(profile.RandomVisualIndex());
+            Behaviour = profile.DefaultBehaviour;
 
             Agent.speed = profile.WalkSpeed;
             Agent.acceleration = profile.Acceleration;
@@ -90,22 +92,26 @@ namespace Anachronism.Npc
 
         // Client en ligne : pas d'IA (le serveur déplace le PNJ), seulement le modèle et l'Animator.
         // La vitesse de base sert à l'échelle de l'Animator, elle doit être celle envoyée par le serveur.
+        // Le visuel arrive ensuite avec l'index synchronisé (SetVisual).
         public void InitVisual(NpcProfile profile, float baseSpeed)
         {
             Profile = profile;
             _baseSpeed = baseSpeed;
-            SetSkin(profile);
         }
 
-        // L'apparence peut venir d'un autre profil que le comportement (skins re-tirés par l'hôte).
-        public void SetSkin(NpcProfile skin)
+        public void SetVisual(int index)
         {
-            _skin.Apply(skin, _baseSpeed, Profile.SprintSpeedMultiplier);
+            NpcVisual visual = Profile.GetVisual(index);
+            if (visual == null)
+                return;
+
+            VisualIndex = index;
+            _skin.Apply(visual, _baseSpeed, Profile.SprintSpeedMultiplier);
         }
 
         public void SetBehaviour(NpcBehaviour behaviour)
         {
-            if (behaviour != null)
+            if (behaviour != null && Profile.HasBehaviour(behaviour))
                 Behaviour = behaviour;
         }
 

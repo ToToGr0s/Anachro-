@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.EraDefinition
   _displayName: "Moyen \xC2ge"
   _era: 2
-  _npcs: {fileID: 11400000, guid: 0de02c0d456cda74f8a7d16f69ca8e64, type: 2}
+  _npcs: {fileID: 11400000, guid: 5d8bb9271e63cf04c92fcb6e8d64d2dc, type: 2}
   _spawnedObjects:
   - {fileID: 11400000, guid: a8d32cafa386c854e9210e3e83a784f8, type: 2}
   - {fileID: 11400000, guid: 01eb3f633e3dd7649a6bf5a4b9e6e1b2, type: 2}

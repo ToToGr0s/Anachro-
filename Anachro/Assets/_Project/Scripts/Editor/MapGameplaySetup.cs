@@ -41,11 +41,8 @@ namespace Anachronism.Editor
         private static readonly string[] NpcProfilePaths =
         {
             "Assets/_Project/Data/Npc/NpcType0.asset",
-            "Assets/_Project/Data/Npc/NpcType1.asset",
-            "Assets/_Project/Data/Npc/NpcType2.asset",
-            "Assets/_Project/Data/Npc/NpcType3.asset",
         };
-        private const int NpcCountPerProfile = 10;
+        private const int NpcCountPerProfile = 40;
 
         // Points testés sous chaque zone (grille de côté N) pour trouver les surfaces qui la portent.
         private const int SurfaceSamplesPerSide = 5;
