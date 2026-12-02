@@ -22,7 +22,8 @@ namespace Anachronism.Network
         [Tooltip("Délai avant d'abandonner si Steam ne répond pas à une demande pour rejoindre.")]
         [SerializeField, Min(1f)] private float _joinTimeout = 15f;
         [Tooltip("Silence (aucun paquet) au bout duquel un joueur ou l'hôte est considéré comme parti.")]
-        [SerializeField, Range(5, 60)] private ushort _connectionTimeoutSeconds = 20;
+        // int et pas ushort : le Range d'Unity ne gère que int et float.
+        [SerializeField, Range(5, 60)] private int _connectionTimeoutSeconds = 20;
 
         private NetworkManager _networkManager;
         private Callback<LobbyCreated_t> _lobbyCreated;
@@ -63,15 +64,17 @@ namespace Anachronism.Network
         private void Awake()
         {
             _networkManager = GetComponent<NetworkManager>();
-
-            // T11 : un joueur ou un hôte qui plante (ni paquet ni déconnexion propre) est vu parti au bout de ce délai,
-            // au lieu des 60 s par défaut de FishNet. Dans tous les builds et dans l'éditeur.
-            _networkManager.ServerManager.SetRemoteClientTimeout(RemoteTimeoutType.Development, _connectionTimeoutSeconds);
-            _networkManager.ClientManager.SetRemoteServerTimeout(RemoteTimeoutType.Development, _connectionTimeoutSeconds);
         }
 
         private void Start()
         {
+            // T11 : un joueur ou un hôte qui plante (ni paquet ni déconnexion propre) est vu parti au bout de ce délai,
+            // au lieu des 60 s par défaut de FishNet. Dans tous les builds et dans l'éditeur. Dans Start : le NetworkManager
+            // crée ses managers dans son propre Awake, dont l'ordre par rapport au nôtre n'est pas garanti.
+            ushort timeout = (ushort)_connectionTimeoutSeconds;
+            _networkManager.ServerManager.SetRemoteClientTimeout(RemoteTimeoutType.Development, timeout);
+            _networkManager.ClientManager.SetRemoteServerTimeout(RemoteTimeoutType.Development, timeout);
+
             // Même sans Steam (partie locale) : IsLeavingOnPurpose doit être remis à faux à chaque connexion.
             // LeaveLobby ne touche pas à l'API Steam quand elle n'est pas prête.
             _networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
