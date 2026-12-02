@@ -44,6 +44,11 @@ namespace Anachronism.Network
         private readonly Dictionary<NetworkConnection, string> _addresses = new Dictionary<NetworkConnection, string>();
         // Joueurs partis en pleine partie, par adresse : ils retrouvent leur rôle s'ils reviennent avant la fin.
         private readonly Dictionary<string, AwayPlayer> _awayPlayers = new Dictionary<string, AwayPlayer>();
+        // Objets posés par les fugitifs : position de pose → poseur (indice T06-7). Côté serveur seulement : qui a posé
+        // quoi est un secret (règle réseau 3). Repéré par la position : ObjectSpawner (Olivier) crée l'objet pile au pivot
+        // donné et ne renvoie pas l'instance ; un objet posé ne bouge plus.
+        private readonly List<(Vector3 Position, NetworkConnection Placer)> _placements = new List<(Vector3, NetworkConnection)>();
+        private const float PlacementMatchSqrDistance = 0.0001f;
         private MatchSettings _settings;
         // Réglages de la prochaine partie (T09) : préréglage selon le nombre de joueurs tant que l'hôte n'y a pas touché.
         private MatchSettings _nextSettings;
@@ -102,6 +107,8 @@ namespace Anachronism.Network
         public event Action<PlayerRole> LocalRoleAssigned;
         /// <summary>Côté serveur : un joueur parti en pleine partie est revenu et a retrouvé son rôle.</summary>
         public event Action<NetworkConnection> PlayerRejoined;
+        /// <summary>Chasseur : un objet vient d'être détruit, son poseur se dévoile en silhouette pendant ce temps (T06-7).</summary>
+        public event Action<NetworkObject, float> PoserRevealed;
         /// <summary>Côté serveur : un fugitif vient d'être capturé (C06). Levé avant la fin de partie que sa capture peut déclencher.</summary>
         public event Action<NetworkConnection> VillainCaptured;
 
@@ -322,6 +329,7 @@ namespace Anachronism.Network
             _roles.Clear();
             _neutralizedVillains.Clear();
             _addresses.Clear();
+            _placements.Clear();
             _awayPlayers.Clear();
 
             // Seul : pas d'adversaire, la partie ne se gagne que par la dégradation. Sert à tester un rôle.
@@ -596,6 +604,61 @@ namespace Anachronism.Network
             _roles.Remove(connection);
             if (!_roles.ContainsValue(PlayerRole.Guardian))
                 EndMatch(Winner.Villains);
+        }
+
+        /// <summary>Hôte, après une pose validée (NetworkPlacement) : retient qui a posé l'objet créé à ce pivot.</summary>
+        [Server]
+        public void RegisterPlacementServer(Vector3 pivot, NetworkConnection placer) => _placements.Add((pivot, placer));
+
+        /// <summary>
+        /// Hôte, quand un chasseur détruit un objet posé (NetworkShooting) : son poseur se dévoile en silhouette chez
+        /// les chasseurs seulement (T06-7). Rien si le poseur est parti, capturé ou sans avatar, ou si l'objet vient de la map.
+        /// </summary>
+        [Server]
+        public void RevealPoserServer(Vector3 objectPosition)
+        {
+            NetworkConnection placer = null;
+            for (int i = 0; i < _placements.Count; i++)
+            {
+                if ((_placements[i].Position - objectPosition).sqrMagnitude < PlacementMatchSqrDistance)
+                {
+                    placer = _placements[i].Placer;
+                    _placements.RemoveAt(i);
+                    break;
+                }
+            }
+
+            if (placer == null || !placer.IsActive || !IsActiveVillainServer(placer) || _presets == null)
+                return;
+
+            NetworkObject avatar = null;
+            foreach (NetworkObject owned in placer.Objects)
+            {
+                if (owned.GetComponentInChildren<PlayerNetworkSetup>(true) != null)
+                {
+                    avatar = owned;
+                    break;
+                }
+            }
+
+            if (avatar == null)
+                return;
+
+            foreach (NetworkConnection connection in ServerManager.Clients.Values)
+            {
+                if (connection.IsActive && GetRoleServer(connection) == PlayerRole.Guardian)
+                    TargetRevealPoser(connection, avatar, _presets.PoserRevealSeconds);
+            }
+        }
+
+        [TargetRpc]
+        private void TargetRevealPoser(NetworkConnection hunter, NetworkObject poser, float seconds)
+        {
+            if (poser == null)
+                return;
+
+            StartCoroutine(PoserSilhouette.Show(poser, seconds));
+            PoserRevealed?.Invoke(poser, seconds);
         }
 
         // Après le chargement de la map par le client : son avatar peut apparaître tout de suite.
