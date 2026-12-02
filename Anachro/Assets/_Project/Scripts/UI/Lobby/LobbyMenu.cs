@@ -77,6 +77,10 @@ namespace Anachronism.UI
         // Champs de l'hôte remplis : l'écran du lobby s'ouvre souvent avant que le MatchManager de la carte soit prêt,
         // on les remplit dès qu'il l'est. Tant qu'ils sont vides, une modification enverrait des 0.
         private bool _hasHostSettings;
+        // Connexion arrivée jusqu'au bout : à l'arrêt, la partie s'est arrêtée (hôte parti) plutôt que jamais établie.
+        private bool _wasConnected;
+        private string _refusalReason;
+        private const string DisconnectedMessage = "La partie s'est arrêtée : l'hôte est parti ou la connexion a été perdue.";
         // Rôle d'une partie de test en solo, choisi par l'hôte seul dans le lobby.
         private PlayerRole _soloRole = PlayerRole.Guardian;
 
@@ -203,6 +207,7 @@ namespace Anachronism.UI
             _steamLobby.Failed += OnLobbyFailed;
             _steamLobby.LobbyChanged += OnLobbyChanged;
             _networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            MatchManager.JoinRefused += OnJoinRefused;
         }
 
         private void OnDestroy()
@@ -216,6 +221,7 @@ namespace Anachronism.UI
 
             if (_networkManager != null)
                 _networkManager.ClientManager.OnClientConnectionState -= OnClientConnectionState;
+            MatchManager.JoinRefused -= OnJoinRefused;
         }
 
         private void Update()
@@ -436,13 +442,26 @@ namespace Anachronism.UI
 
         private void OnClientConnectionState(ClientConnectionStateArgs args)
         {
+            if (args.ConnectionState == LocalConnectionState.Started)
+                _wasConnected = true;
             if (args.ConnectionState != LocalConnectionState.Stopped)
                 return;
 
             // Départ volontaire, y compris depuis les menus d'Hanaé (pause, fin de partie) : pas de message d'erreur.
-            if (!_steamLobby.IsLeavingOnPurpose)
-                SetStatus("Déconnecté de la partie.");
+            // Sinon on dit ce qui s'est passé : partie arrêtée (hôte parti, connexion perdue) ou connexion jamais établie
+            // (hôte introuvable, délai dépassé). Le transport ne donne pas la raison exacte.
+            if (_refusalReason != null)
+                SetStatus(_refusalReason);
+            else if (!_steamLobby.IsLeavingOnPurpose)
+                SetStatus(_wasConnected
+                    ? DisconnectedMessage
+                    : "Impossible de rejoindre la partie : hôte introuvable ou injoignable.");
+            _wasConnected = false;
+            _refusalReason = null;
         }
+
+        // Raison donnée par l'hôte juste avant de nous déconnecter : affichée au lieu du message générique.
+        private void OnJoinRefused(string reason) => _refusalReason = reason;
 
         private void SetStatus(string message) => _statusLabel.text = message;
 

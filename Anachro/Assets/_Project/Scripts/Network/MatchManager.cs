@@ -47,6 +47,8 @@ namespace Anachronism.Network
         private MatchSettings _settings;
         // Réglages de la prochaine partie (T09) : préréglage selon le nombre de joueurs tant que l'hôte n'y a pas touché.
         private MatchSettings _nextSettings;
+        // Partie lancée seul (test d'un rôle) : un camp vide n'y fait gagner personne.
+        private bool _isSoloMatch;
         private bool _isNextSettingsCustomized;
         // Fin de la chasse, gardée côté serveur : en SyncVar, les clients connaîtraient le timer caché (T18-7).
         private uint _searchingEndTick;
@@ -102,6 +104,11 @@ namespace Anachronism.Network
         public event Action<PlayerRole> LocalRoleAssigned;
         /// <summary>Côté serveur : un joueur parti en pleine partie est revenu et a retrouvé son rôle.</summary>
         public event Action<NetworkConnection> PlayerRejoined;
+        /// <summary>
+        /// Client : l'hôte refuse ce joueur (partie en cours, T11) juste avant de le déconnecter. Statique : le MatchManager
+        /// disparaît avec la map, l'écran d'accueil (LobbyMenu, persistant) affiche la raison au retour.
+        /// </summary>
+        public static event Action<string> JoinRefused;
         /// <summary>Côté serveur : un fugitif vient d'être capturé (C06). Levé avant la fin de partie que sa capture peut déclencher.</summary>
         public event Action<NetworkConnection> VillainCaptured;
 
@@ -308,6 +315,7 @@ namespace Anachronism.Network
 
             List<NetworkConnection> players = GetActivePlayers();
             bool isSolo = IsSoloTest(players.Count);
+            _isSoloMatch = isSolo;
             if (players.Count < _presets.MinPlayers && !isSolo)
                 return MatchStartResult.NotEnoughPlayers;
 
@@ -389,7 +397,8 @@ namespace Anachronism.Network
             // Pendant la chasse, _phaseEndTick vaut 0 (chrono caché) : son échéance est testée à part.
             if (phase == GamePhase.Searching && TimeManager.Tick >= _searchingEndTick)
             {
-                SetPhase(GamePhase.LastChance, _settings.LastChanceDuration);
+                if (!TryEndForEmptyCamp())
+                    SetPhase(GamePhase.LastChance, _settings.LastChanceDuration);
                 return;
             }
 
@@ -578,15 +587,25 @@ namespace Anachronism.Network
 
             // Gardé pour son retour : sans adresse (transport qui n'en donne pas), il ne pourra pas être reconnu.
             // Tugboat (partie locale) donne la même adresse à toutes les instances du PC : le premier qui revient prend le rôle.
-            if (_addresses.Remove(connection, out string address) && !string.IsNullOrEmpty(address))
+            bool canReturn = _addresses.Remove(connection, out string address) && !string.IsNullOrEmpty(address);
+            if (canReturn)
                 _awayPlayers[address] = new AwayPlayer(connection, role, !_neutralizedVillains.Contains(connection));
 
-            // TODO (Théo) : règle de déconnexion voulue (T18-6), à appliquer ici et au retour (OnClientLoadedStartScenes) :
-            // - repérage et chasse : un joueur parti, chasseur ou fugitif, peut revenir ; son départ ne fait gagner personne ;
-            // - dernière chance : s'il était le dernier de son camp encore connecté, l'autre camp gagne ; sinon il peut revenir.
-            // Aujourd'hui un fugitif parti est neutralisé dans toutes les phases, et un chasseur ne fait perdre que s'il était le dernier.
-            // Un joueur qui plante n'est vu parti qu'après le délai d'expiration du ServerManager (environ 1 min).
-            // Un méchant qui quitte est neutralisé : quitter ne doit pas être un moyen de faire durer la partie.
+            // Règle de déconnexion (T18-6) :
+            // - dernière chance : s'il était le dernier de son camp encore en jeu, l'autre camp gagne ;
+            // - sinon, s'il peut revenir, son départ ne fait gagner personne : il garde son rôle (OnClientLoadedStartScenes).
+            // Un joueur qui plante n'est vu parti qu'après le délai d'expiration du ServerManager.
+            if (_phase.Value == GamePhase.LastChance && !HasOtherPlayerInPlay(role, connection))
+            {
+                EndMatch(role == PlayerRole.Villain ? Winner.Guardians : Winner.Villains);
+                return;
+            }
+
+            if (canReturn)
+                return;
+
+            // Ne pourra pas revenir : départ définitif. Un méchant qui quitte est neutralisé (quitter ne fait pas durer la
+            // partie), un chasseur ne fait perdre que s'il était le dernier.
             if (role == PlayerRole.Villain)
             {
                 NeutralizeVillain(connection);
@@ -598,6 +617,54 @@ namespace Anachronism.Network
                 EndMatch(Winner.Villains);
         }
 
+        // Joueur arrivé en pleine manche (T11) : prévenu, puis déconnecté une fois le message parti (Disconnect(false)).
+        [Server]
+        private void RefuseLateJoin(NetworkConnection connection)
+        {
+            TargetJoinRefused(connection, "Une partie est en cours : attends qu'elle se termine pour la rejoindre.");
+            connection.Disconnect(false);
+        }
+
+        [TargetRpc]
+        private void TargetJoinRefused(NetworkConnection connection, string reason) => JoinRefused?.Invoke(reason);
+
+        // Encore en jeu dans ce camp, sans compter le joueur qui vient de partir : connecté, et pour un méchant pas neutralisé.
+        // Un joueur parti garde son entrée dans _roles le temps de revenir : sa connexion n'est plus active.
+        private bool HasOtherPlayerInPlay(PlayerRole role, NetworkConnection leaving)
+        {
+            foreach (KeyValuePair<NetworkConnection, PlayerRole> entry in _roles)
+            {
+                if (entry.Key != leaving && entry.Value == role && entry.Key.IsActive
+                    && !(role == PlayerRole.Villain && _neutralizedVillains.Contains(entry.Key)))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Entrée en dernière chance avec un camp entièrement parti pendant la chasse (T18-6) : l'autre camp gagne.
+        [Server]
+        private bool TryEndForEmptyCamp()
+        {
+            // Test en solo : un seul camp par construction, la partie ne se gagne que par la dégradation.
+            if (_isSoloMatch)
+                return false;
+
+            if (!HasOtherPlayerInPlay(PlayerRole.Villain, null))
+            {
+                EndMatch(Winner.Guardians);
+                return true;
+            }
+
+            if (!HasOtherPlayerInPlay(PlayerRole.Guardian, null))
+            {
+                EndMatch(Winner.Villains);
+                return true;
+            }
+
+            return false;
+        }
+
         // Après le chargement de la map par le client : son avatar peut apparaître tout de suite.
         private void OnClientLoadedStartScenes(NetworkConnection connection, bool asServer)
         {
@@ -607,7 +674,11 @@ namespace Anachronism.Network
             // Adresse donnée par le transport (SteamID avec Steam), jamais par le client : il ne peut pas prendre le rôle d'un autre.
             string address = connection.GetAddress();
             if (string.IsNullOrEmpty(address) || !_awayPlayers.Remove(address, out AwayPlayer away))
+            {
+                // Ni joueur de la manche qui revient, ni place libre : il resterait là sans rôle ni avatar.
+                RefuseLateJoin(connection);
                 return;
+            }
 
             // La nouvelle connexion remplace l'ancienne partout, pour que le décompte des méchants reste juste.
             _roles.Remove(away.Connection);
