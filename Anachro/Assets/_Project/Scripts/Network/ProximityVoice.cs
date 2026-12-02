@@ -141,6 +141,7 @@ namespace Anachronism.Network
             ProximityVoice origin = _originServer != null ? _originServer : this;
             Vector3 from = origin.transform.position;
             float rangeSqr = range * range;
+            bool speakerCaptured = match != null && match.IsCapturedVillainServer(Owner);
 
             foreach (ProximityVoice listener in ServerVoices)
             {
@@ -149,6 +150,13 @@ namespace Anachronism.Network
                     continue;
                 if ((listener.transform.position - from).sqrMagnitude > rangeSqr || !origin.Observers.Contains(listenerConnection))
                     continue;
+
+                // Un capturé ne parle qu'avec son équipe, et n'entend que son équipe.
+                if (match != null && (speakerCaptured || match.IsCapturedVillainServer(listenerConnection)))
+                {
+                    if (match.GetRoleServer(Owner) != match.GetRoleServer(listenerConnection))
+                        continue;
+                }
 
                 origin.TargetPlayVoice(listenerConnection, data, ChannelFor(data.Count));
             }

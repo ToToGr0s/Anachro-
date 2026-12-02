@@ -60,6 +60,10 @@ namespace Anachronism.Network
         private bool _isNextSettingsCustomized;
         // Fin de la chasse, gardée côté serveur : en SyncVar, les clients connaîtraient le timer caché (T18-7).
         private uint _searchingEndTick;
+        // Objets posés encore en jeu (HUD et condition d'ouverture du portail, C07).
+        private readonly SyncVar<int> _objectsRemaining = new SyncVar<int>();
+        // Portail ouvert (tous les anachronismes détruits) : un seul fugitif libre qui entre = victoire des fugitifs.
+        private bool _portalOpened;
 
         private readonly struct AwayPlayer
         {
@@ -82,6 +86,8 @@ namespace Anachronism.Network
         public float VoiceRange => _presets != null ? _presets.VoiceRange : MatchPresetTable.DefaultVoiceRange;
 
         public bool IsPlayingPhase => _phase.Value == GamePhase.Scouting || _phase.Value == GamePhase.Searching || _phase.Value == GamePhase.LastChance;
+        /// <summary>Anachronismes posés et pas encore détruits : zéro déclenche le portail (C07).</summary>
+        public int ObjectsRemaining => _objectsRemaining.Value;
         public float Degradation => IsSpawned ? ComputeDegradation(TimeManager.Tick) : 0f;
         public Winner Winner => _winner.Value;
 
@@ -124,6 +130,10 @@ namespace Anachronism.Network
         public static event Action<string> JoinRefused;
         /// <summary>Côté serveur : un fugitif vient d'être capturé (C06). Levé avant la fin de partie que sa capture peut déclencher.</summary>
         public event Action<NetworkConnection> VillainCaptured;
+        /// <summary>Côté serveur : tous les anachronismes détruits, le portail doit apparaître (C07).</summary>
+        public event Action PortalOpened;
+        /// <summary>Client : le joueur local capturé reçoit ses coéquipiers fugitifs libres pour la caméra spectateur (C06-3).</summary>
+        public event Action<NetworkObject[]> FreeTeammatesReceived;
 
         private void Awake()
         {
@@ -186,13 +196,14 @@ namespace Anachronism.Network
             return count;
         }
 
-        /// <summary>Pose validée et spawnée (T07) : la barre monte, et la première pose du repérage lance la chasse.</summary>
+        /// <summary>Pose validée et spawnée (T07) : la barre monte, le compteur d'objets aussi, et la première pose du repérage lance la chasse.</summary>
         [Server]
         public void RegisterPlacement(float degradation)
         {
             if (!IsPlayingPhase)
                 return;
 
+            _objectsRemaining.Value++;
             AddDegradation(degradation);
             // La pose a pu remplir la barre : la partie est alors finie, pas de chasse à lancer.
             if (_phase.Value == GamePhase.Scouting)
@@ -207,6 +218,31 @@ namespace Anachronism.Network
                 return;
 
             AddDegradation(degradation);
+        }
+
+        /// <summary>Anachronisme détruit par un chasseur (C07). Si c'était le dernier, le portail s'ouvre.</summary>
+        [Server]
+        public void RegisterAnachronismDestroyed()
+        {
+            if (_phase.Value != GamePhase.Searching && _phase.Value != GamePhase.LastChance)
+                return;
+
+            _objectsRemaining.Value = Mathf.Max(0, _objectsRemaining.Value - 1);
+            if (!_portalOpened && _objectsRemaining.Value <= 0)
+                OpenPortal();
+        }
+
+        /// <summary>Fugitif non capturé qui entre dans le portail (C07) : victoire immédiate des fugitifs.</summary>
+        [Server]
+        public void NotifyEnteredPortal(NetworkConnection connection)
+        {
+            if (!_portalOpened || !IsPlayingPhase)
+                return;
+
+            if (GetRoleServer(connection) != PlayerRole.Villain || _neutralizedVillains.Contains(connection))
+                return;
+
+            EndMatch(Winner.Villains);
         }
 
         /// <summary>Fugitif touché par un chasseur (T06). Ignoré s'il est déjà capturé ou parti.</summary>
@@ -365,6 +401,8 @@ namespace Anachronism.Network
             _degradationBaseTick.Value = TimeManager.Tick;
             _degradationPerSecond.Value = 0f;
             _searchingEndTick = 0;
+            _objectsRemaining.Value = 0;
+            _portalOpened = false;
             _winner.Value = Winner.None;
             EnterScouting();
 
@@ -501,6 +539,13 @@ namespace Anachronism.Network
             SetPhase(GamePhase.End, 0f);
         }
 
+        [Server]
+        private void OpenPortal()
+        {
+            _portalOpened = true;
+            PortalOpened?.Invoke();
+        }
+
         // ================= Triches de test (panel F5) =================
         // Refusées hors builds de dev (Debug.isDebugBuild : éditeur et « Development Build »), même appelées par un mod.
 
@@ -552,6 +597,14 @@ namespace Anachronism.Network
                 EndMatch(winner);
         }
 
+        /// <summary>Force l'ouverture du portail, même s'il reste des objets.</summary>
+        [Server]
+        public void DebugOpenPortal()
+        {
+            if (Debug.isDebugBuild && !_portalOpened && IsPlayingPhase)
+                OpenPortal();
+        }
+
         /// <summary>Rôles de la partie, pour le panel F5 de l'hôte (jamais envoyé aux clients).</summary>
         [Server]
         public IEnumerable<KeyValuePair<NetworkConnection, PlayerRole>> DebugRolesServer() => _roles;
@@ -567,6 +620,43 @@ namespace Anachronism.Network
         {
             VillainCaptured?.Invoke(villain);
             NeutralizeVillain(villain);
+            // La partie peut avoir fini si c'était le dernier fugitif.
+            if (_phase.Value != GamePhase.End)
+                SendFreeTeammatesToCaptured();
+        }
+
+        /// <summary>Envoie à chaque fugitif capturé la liste de ses coéquipiers encore libres (caméra spectateur, C06-3).</summary>
+        [Server]
+        private void SendFreeTeammatesToCaptured()
+        {
+            List<NetworkObject> freeAvatars = new List<NetworkObject>();
+            foreach (KeyValuePair<NetworkConnection, PlayerRole> kv in _roles)
+            {
+                if (kv.Value == PlayerRole.Villain && !_neutralizedVillains.Contains(kv.Key) && kv.Key.IsActive)
+                {
+                    foreach (NetworkObject owned in kv.Key.Objects)
+                    {
+                        if (owned.GetComponentInChildren<PlayerNetworkSetup>(true) != null)
+                        {
+                            freeAvatars.Add(owned);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            NetworkObject[] array = freeAvatars.ToArray();
+            foreach (NetworkConnection captured in _neutralizedVillains)
+            {
+                if (captured.IsActive && GetRoleServer(captured) == PlayerRole.Villain)
+                    TargetSendFreeTeammates(captured, array);
+            }
+        }
+
+        [TargetRpc]
+        private void TargetSendFreeTeammates(NetworkConnection connection, NetworkObject[] teammates)
+        {
+            FreeTeammatesReceived?.Invoke(teammates);
         }
 
         /// <summary>Capture (T06) ou déconnexion. Les gentils gagnent quand tous les méchants sont neutralisés.</summary>

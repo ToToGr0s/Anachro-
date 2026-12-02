@@ -145,6 +145,7 @@ namespace Anachronism.Network
                     match.RegisterShot(-_tuning.GetDisruption(found.Definition.Size, match.CountVillainsServer()));
                     // Indice (T06-7) : avant le despawn, tant que la position de l'objet est connue.
                     match.RevealPoserServer(found.NetworkObject);
+                    match.RegisterAnachronismDestroyed();
                     DespawnShot(found);
                     break;
                 case ShotTargetKind.PeriodObject:
