@@ -327,6 +327,8 @@ namespace Anachronism.Network
 
             Shuffle(players);
             _settings = settings;
+            if (TryGetComponent(out LiveTuning liveTuning))
+                liveTuning.ApplyMatchReloadsServer(settings);
             _roles.Clear();
             _neutralizedVillains.Clear();
             _addresses.Clear();
