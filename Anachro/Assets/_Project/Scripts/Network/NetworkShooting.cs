@@ -143,6 +143,8 @@ namespace Anachronism.Network
                     // fugitifs compte aussi les capturés et les partis, il ne change donc pas pendant la partie.
                     WorldObject found = hit.GetComponentInParent<WorldObject>();
                     match.RegisterShot(-_tuning.GetDisruption(found.Definition.Size, match.CountVillainsServer()));
+                    // Indice (T06-7) : avant le despawn, tant que la position de l'objet est connue.
+                    match.RevealPoserServer(found.transform.position);
                     DespawnShot(found);
                     break;
                 case ShotTargetKind.PeriodObject:

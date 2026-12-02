@@ -23,3 +23,4 @@ MonoBehaviour:
     _mediumReloadSeconds: 30
     _largeReloadSeconds: 45
   _minPlayers: 2
+  _poserRevealSeconds: 1
