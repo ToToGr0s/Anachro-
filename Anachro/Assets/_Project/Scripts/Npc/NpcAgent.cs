@@ -90,6 +90,7 @@ namespace Anachronism.Npc
             Agent.radius = profile.Radius;
             Agent.stoppingDistance = profile.StoppingDistance;
             Agent.avoidancePriority = profile.AvoidancePriority;
+            Agent.obstacleAvoidanceType = UnityEngine.AI.ObstacleAvoidanceType.MedQualityObstacleAvoidance;
             Agent.updateRotation = false;
         }
 

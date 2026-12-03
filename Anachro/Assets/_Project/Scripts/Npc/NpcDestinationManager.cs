@@ -52,6 +52,8 @@ namespace Anachronism.Npc
         private bool _isOnlineSession;
         // NPCs already reported off the NavMesh: one warning each, not one per frame.
         private readonly HashSet<NpcAgent> _offNavMeshWarned = new();
+        private int _groupSearchFrame;
+        private const int GroupSearchInterval = 4;
         private NpcInterestZone[] _zones = Array.Empty<NpcInterestZone>();
         // Spot held by each NPC heading to or standing at an interest zone: two NPCs never share a spot.
         private readonly Dictionary<NpcAgent, SpotClaim> _spotClaims = new();
@@ -637,7 +639,12 @@ namespace Anachronism.Npc
                 return;
 
             UpdateFormations();
-            FindNewGroups();
+
+            if (++_groupSearchFrame >= GroupSearchInterval)
+            {
+                _groupSearchFrame = 0;
+                FindNewGroups();
+            }
         }
 
         private void UpdateFormations()
