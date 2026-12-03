@@ -164,6 +164,24 @@ namespace Anachronism.Npc
             }
         }
 
+        /// <summary>Removes an NPC from the crowd and despawns it (shot by a hunter, for example).</summary>
+        public void Despawn(NpcAgent npc)
+        {
+            for (int i = _crowd.Npcs.Count - 1; i >= 0; i--)
+            {
+                if (_crowd.Npcs[i] == npc)
+                {
+                    _crowd.ForgetDestroyedAt(i);
+                    break;
+                }
+            }
+
+            if (IsOnline)
+                _networkManager.ServerManager.Despawn(npc.Body.gameObject);
+            else
+                Destroy(npc.Body.gameObject);
+        }
+
         /// <summary>Random point on the NavMesh, picked like the NPCs (also used to spawn players).</summary>
         public bool TryGetRandomPoint(out Vector3 point)
         {
