@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d90edbb6734ea094dbcfa7d9a1234577, type: 3}
   m_Name: NpcCrowdSettings
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Npc.NpcCrowdSettings
-  _baseCount: 10
+  _baseCount: 23
   _basePlayers: 2
   _perExtraPlayer: 3
