@@ -110,10 +110,12 @@ namespace Anachronism.Npc
 
             public bool IsTaken(int index) => index >= _taken.Length || _taken[index];
 
-            public void Take(int index)
+            // A new claim gives its NPC the full wait to walk here, even if the ones standing already waited long.
+            public void Take(int index, double latecomerDeadline)
             {
                 _taken[index] = true;
                 Claimed++;
+                _latecomerDeadline = latecomerDeadline;
             }
 
             public void Free(int index)
@@ -126,7 +128,7 @@ namespace Anachronism.Npc
 
             public bool IsStanding(NpcAgent npc) => _standing.Contains(npc);
 
-            // The ones already there wait for the late ones until this deadline, pushed back by each arrival.
+            // The ones already there wait for the late ones until this deadline, pushed back by each claim and arrival.
             public void AddStanding(NpcAgent npc, double latecomerDeadline)
             {
                 _standing.Add(npc);
@@ -569,17 +571,21 @@ namespace Anachronism.Npc
             }
 
             double now = Now();
-            stay.AddStanding(npc, now + _groupSettings.MaxWaitForLatecomers);
+            stay.AddStanding(npc, LatecomerDeadline(now));
             // Claimed includes NPCs still walking to their spot: the first of a group to arrive waits for the others.
             stay.RestartTimer(now, stay.Claimed == 1 ? _groupSettings.AloneWait : RandomGroupDuration());
         }
 
+        private double LatecomerDeadline(double now) =>
+            now + (_groupSettings != null ? _groupSettings.MaxWaitForLatecomers : 0f);
+
         private float RandomGroupDuration() =>
             UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y);
 
-        // Waited too long for the late ones: they lose their spot, and the stay starts for the ones already there.
-        // A late member of a walking group keeps following it and goes its own way when the group arrives.
-        private void DropLatecomers(NpcInterestZone zone, ZoneStay stay, double now)
+        // Waited too long for the late ones: they lose their spot. The ones already there waited long enough:
+        // their timer is not restarted, they leave once it ends. A late member of a walking group keeps following
+        // it and goes its own way when the group arrives.
+        private void DropLatecomers(NpcInterestZone zone, ZoneStay stay)
         {
             _latecomers.Clear();
             foreach (KeyValuePair<NpcAgent, SpotClaim> pair in _spotClaims)
@@ -596,8 +602,6 @@ namespace Anachronism.Npc
                     AssignNewDestination(npc);
             }
             _latecomers.Clear();
-
-            stay.RestartTimer(now, stay.StandingCount == 1 ? _groupSettings.AloneWait : RandomGroupDuration());
         }
 
         // Game time in seconds: server ticks online (network rule 6), Unity time offline (test scene without Boot, no TimeManager running).
@@ -610,7 +614,7 @@ namespace Anachronism.Npc
             {
                 ZoneStay stay = pair.Value;
                 if (stay.HasLatecomersOverdue(now))
-                    DropLatecomers(pair.Key, stay, now);
+                    DropLatecomers(pair.Key, stay);
                 if (stay.IsOver(now))
                     stay.ReleaseAll();
             }
@@ -743,7 +747,7 @@ namespace Anachronism.Npc
             NpcInterestZone zone = PickZone(2, true, true);
             NpcAgent leader = UnityEngine.Random.value < 0.5f ? first : second;
             NpcAgent follower = leader == first ? second : first;
-            if (zone == null || !TryClaimSpotForGroup(leader, zone, follower) || !TryClaimSpotForGroup(follower, zone, leader))
+            if (zone == null || !TryClaimSpot(leader, zone) || !TryClaimSpotForGroup(follower, zone, leader))
             {
                 ReleaseSpot(leader);
                 ReleaseSpot(follower);
@@ -950,7 +954,7 @@ namespace Anachronism.Npc
 
                 ReleaseSpot(npc);
                 _spotClaims[npc] = new SpotClaim(zone, index, spot);
-                stay.Take(index);
+                stay.Take(index, LatecomerDeadline(Now()));
                 return true;
             }
             return false;
