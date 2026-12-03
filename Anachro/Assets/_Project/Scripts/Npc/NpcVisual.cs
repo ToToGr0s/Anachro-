@@ -6,15 +6,15 @@ namespace Anachronism.Npc
     [Serializable]
     public class NpcVisual
     {
-        [Tooltip("Nom affiché dans la liste, pour reconnaître le visuel.")]
-        [SerializeField] private string _name = "Visuel";
-        [Tooltip("Modèle 3D instancié sous l'enfant « Model » du PNJ ou du joueur. Sa position, sa rotation et son échelle viennent du prefab.")]
+        [Tooltip("Name shown in the list, to recognise the visual.")]
+        [SerializeField] private string _name = "Visual";
+        [Tooltip("3D model instantiated under the 'Model' child of the NPC or player. Its position, rotation and scale come from the prefab.")]
         [SerializeField] private GameObject _modelPrefab;
-        [Tooltip("Animator Controller du modèle (idle / marche / course). Vide : celui déjà présent sur le modèle est gardé.")]
+        [Tooltip("Animator Controller of the model (idle / walk / run). Empty: the one already on the model is kept.")]
         [SerializeField] private RuntimeAnimatorController _animatorController;
-        [Tooltip("Nom du paramètre float de l'Animator piloté par la vitesse : 0 = arrêt, 1 = marche, 2 = course.")]
+        [Tooltip("Name of the Animator float parameter driven by speed: 0 = idle, 1 = walk, 2 = run.")]
         [SerializeField] private string _speedParameter = "Speed";
-        [Tooltip("Vitesse de lecture des animations (1 = normale). Sert à caler les pas sur la vitesse de déplacement.")]
+        [Tooltip("Animation playback speed (1 = normal). Used to match the steps to the movement speed.")]
         [SerializeField, Min(0f)] private float _animPlaybackSpeed = 1f;
 
         public string Name => _name;

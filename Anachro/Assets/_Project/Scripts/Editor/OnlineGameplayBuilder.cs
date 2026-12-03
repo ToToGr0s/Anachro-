@@ -219,7 +219,8 @@ namespace Anachronism.Editor
 
                 SerializedObject from = new SerializedObject(source);
                 SerializedObject to = new SerializedObject(target);
-                to.CopyFromSerializedProperty(from.FindProperty("_spawnEntries"));
+                to.CopyFromSerializedProperty(from.FindProperty("_profile"));
+                to.CopyFromSerializedProperty(from.FindProperty("_crowdSettings"));
                 to.CopyFromSerializedProperty(from.FindProperty("_maxAttempts"));
                 to.ApplyModifiedPropertiesWithoutUndo();
             }

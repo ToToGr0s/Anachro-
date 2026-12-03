@@ -9,28 +9,25 @@ using UnityEngine.AI;
 
 namespace Anachronism.Npc
 {
-    // Fait apparaître les PNJ et leur choisit des destinations au hasard sur le NavMesh (tirage pondéré par l'aire).
-    // En ligne, seul l'hôte fait apparaître les PNJ et pilote leur IA ; les clients les reçoivent par le réseau (NetworkNpc).
+    // Spawns the NPCs and picks their destinations: a stroll around them, or a spot at an interest zone (NpcInterestZone),
+    // alone or as a group.
+    // Online, only the host spawns the NPCs and runs their AI; clients receive them over the network (NetworkNpc).
     public class NpcDestinationManager : MonoBehaviour
     {
-        [Serializable]
-        private class SpawnEntry
-        {
-            [SerializeField] private NpcProfile _profile;
-            [SerializeField] private int _count = 5;
-
-            public NpcProfile Profile => _profile;
-            public int Count => _count;
-        }
-
         [Header("Spawn")]
-        [SerializeField] private List<SpawnEntry> _spawnEntries = new();
+        [Tooltip("NPC type spawned on this map (visuals and personalities).")]
+        [SerializeField] private NpcProfile _profile;
+        [Tooltip("How many NPCs depending on the number of players. Adjusted when the scouting phase starts.")]
+        [SerializeField] private NpcCrowdSettings _crowdSettings;
+        [Tooltip("Parent of the NPCs in the offline test scene. Online, NPCs have no parent.")]
         [SerializeField] private Transform _npcParent;
 
         [Header("Destinations")]
+        [Tooltip("Tries to find a reachable stroll destination or waypoint before giving up for this trip.")]
         [SerializeField] private int _maxAttempts = 15;
 
-        [Header("Regroupement")]
+        [Header("Groups")]
+        [Tooltip("Group settings (walking groups and time spent at an interest zone). Empty: NPCs never group up and do not stop at interest zones.")]
         [SerializeField] private NpcGroupSettings _groupSettings;
 
         private const float WaypointSampleRadius = 2f;
@@ -48,17 +45,43 @@ namespace Anachronism.Npc
         private NavMeshTriangulation _triangulation;
         private float[] _cumulativeAreas;
         private float _totalArea;
-        private NetworkManager _networkManager; // null hors ligne (scène de test lancée sans Boot)
-        // Partie en ligne démarrée côté hôte : quand le serveur s'arrête, la boucle s'arrête avec lui.
+        private NetworkManager _networkManager; // null offline (test scene started without Boot)
+        // Online game started on the host: when the server stops, the loop stops with it.
         private bool _isOnlineSession;
-        // PNJ déjà signalés hors NavMesh : un avertissement chacun, pas un par frame.
+        // NPCs already reported off the NavMesh: one warning each, not one per frame.
         private readonly HashSet<NpcAgent> _offNavMeshWarned = new();
+        private NpcInterestZone[] _zones = Array.Empty<NpcInterestZone>();
+        // Spot held by each NPC heading to or standing at an interest zone: two NPCs never share a spot.
+        private readonly Dictionary<NpcAgent, SpotClaim> _spotClaims = new();
+        private MatchManager _match;
+        // Per interest zone, created once in CollectZones: who stands there and when they all leave.
+        private readonly Dictionary<NpcInterestZone, ZoneStay> _zoneStays = new();
+
+        private sealed class ZoneStay
+        {
+            public readonly List<NpcAgent> Standing = new();
+            public float EndTime;
+        }
+
+        private readonly struct SpotClaim
+        {
+            public SpotClaim(NpcInterestZone zone, int index, Vector3 position)
+            {
+                Zone = zone;
+                Index = index;
+                Position = position;
+            }
+
+            public NpcInterestZone Zone { get; }
+            public int Index { get; }
+            public Vector3 Position { get; }
+        }
 
         private bool IsOnline => _networkManager != null && _networkManager.IsServerStarted;
 
         private void Start()
         {
-            // Instances d'abord : InstanceFinder écrit un message dans la console quand il n'en trouve aucun (scène de test).
+            // Instances first: InstanceFinder logs a message when it finds none (test scene).
             _networkManager = NetworkManager.Instances.Count > 0 ? InstanceFinder.NetworkManager : null;
             if (_networkManager != null && _networkManager.IsClientStarted && !_networkManager.IsServerStarted)
             {
@@ -70,10 +93,11 @@ namespace Anachronism.Npc
             _path = new NavMeshPath();
             _checkPath = new NavMeshPath();
             BuildTriangleData();
+            CollectZones();
             SpawnAll();
 
             if (_groupSettings == null)
-                Debug.LogWarning("NpcDestinationManager : aucun NpcGroupSettings assigné, les PNJ ne se regroupent pas.", this);
+                Debug.LogWarning("NpcDestinationManager: no NpcGroupSettings assigned, NPCs will not group up.", this);
         }
 
         public void BuildTriangleData()
@@ -93,19 +117,85 @@ namespace Anachronism.Npc
             }
         }
 
+        private void OnDestroy()
+        {
+            if (_match != null)
+                _match.PhaseChanged -= OnPhaseChanged;
+        }
+
+        // The manager lives in the MapGameplay prefab and the zones in the map scene: it cannot reference them.
+        private void CollectZones()
+        {
+            var zones = new List<NpcInterestZone>();
+            foreach (NpcInterestZone zone in FindObjectsByType<NpcInterestZone>(FindObjectsInactive.Exclude))
+            {
+                if (zone.gameObject.scene == gameObject.scene)
+                    zones.Add(zone);
+            }
+
+            _zones = zones.ToArray();
+            _zoneStays.Clear();
+            foreach (NpcInterestZone zone in _zones)
+                _zoneStays[zone] = new ZoneStay();
+        }
+
         // ---------- Spawn ----------
 
         private void SpawnAll()
         {
             if (_totalArea <= 0f)
             {
-                Debug.LogWarning("NpcDestinationManager : aucun NavMesh dans la scène, aucun PNJ créé.", this);
+                Debug.LogWarning("NpcDestinationManager: no NavMesh in the scene, no NPC spawned.", this);
                 return;
             }
 
-            foreach (SpawnEntry entry in _spawnEntries)
-                for (int i = 0; i < entry.Count; i++)
-                    SpawnOne(entry.Profile);
+            int target = TargetCount();
+            for (int i = 0; i < target; i++)
+                SpawnOne(_profile);
+        }
+
+        // The map loads while the host is still alone: the crowd is resized once everyone is in the game.
+        private void AdjustCount()
+        {
+            int target = TargetCount();
+            while (_npcs.Count < target)
+            {
+                if (SpawnOne(_profile) == null)
+                    return;
+            }
+
+            for (int i = _npcs.Count - 1; i >= target; i--)
+                Despawn(_npcs[i]);
+
+            Debug.Log($"[NpcDestinationManager] Crowd adjusted to {_npcs.Count} NPCs.", this);
+        }
+
+        private int TargetCount()
+        {
+            if (_crowdSettings == null)
+            {
+                Debug.LogWarning("NpcDestinationManager: no NpcCrowdSettings assigned, no NPC spawned.", this);
+                return 0;
+            }
+
+            int players = _match != null && _match.IsServerInitialized ? _match.CountActivePlayers() : 1;
+            return _crowdSettings.GetCount(players);
+        }
+
+        // MatchManager is a network object: it may spawn after this manager starts.
+        private void TrySubscribeToMatch()
+        {
+            if (_match != null || MatchManager.Instance == null)
+                return;
+
+            _match = MatchManager.Instance;
+            _match.PhaseChanged += OnPhaseChanged;
+        }
+
+        private void OnPhaseChanged(GamePhase phase)
+        {
+            if (phase == GamePhase.Scouting && CanCommandNpcs())
+                AdjustCount();
         }
 
         public NpcAgent SpawnOne(NpcProfile profile)
@@ -113,24 +203,24 @@ namespace Anachronism.Npc
             if (profile == null || profile.Prefab == null) return null;
             if (profile.PlayerMovement == null)
             {
-                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de PlayerControllerSettings, PNJ non créé.", profile);
+                Debug.LogError($"NpcDestinationManager: {profile.name} has no PlayerControllerSettings, NPC not spawned.", profile);
                 return null;
             }
-            if (profile.DefaultBehaviour == null || profile.VisualCount == 0)
+            if (profile.BehaviourCount == 0 || profile.VisualCount == 0)
             {
-                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de comportement ou pas de visuel, PNJ non créé.", profile);
+                Debug.LogError($"NpcDestinationManager: {profile.name} has no personality or no visual, NPC not spawned.", profile);
                 return null;
             }
 
             Vector3 position = RandomPointOnNavMesh();
             Quaternion rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-            // En ligne, pas de parent : FishNet ne synchronise pas un parent qui n'est pas un objet réseau.
-            // Le profil pointe le NpcAgent de l'enfant « Controller » : on instancie tout le prefab (sa racine).
+            // Online, no parent: FishNet does not sync a parent that is not a network object.
+            // The profile points to the NpcAgent of the "Controller" child: the whole prefab (its root) is instantiated.
             GameObject prefabRoot = profile.Prefab.transform.root.gameObject;
             NpcAgent npc = IsOnline
                 ? Instantiate(prefabRoot, position, rotation).GetComponentInChildren<NpcAgent>()
                 : InstantiateOffline(prefabRoot, position, rotation);
-            // Désactivé dans le prefab : un client ne doit jamais déplacer un PNJ lui-même.
+            // Disabled in the prefab: a client must never move an NPC itself.
             npc.Agent.enabled = true;
             npc.Agent.Warp(position);
             npc.Init(profile);
@@ -147,9 +237,9 @@ namespace Anachronism.Npc
             return npc;
         }
 
-        // Hors ligne (scène de test lancée sans Boot) : FishNet signale en erreur puis désactive tout NetworkObject
-        // qui n'est pas spawné. On instancie sous un parent inactif (aucun Awake ne tourne) et on retire les composants
-        // réseau avant d'activer le PNJ.
+        // Offline (test scene started without Boot): FishNet logs an error then disables any NetworkObject
+        // that is not spawned. The NPC is instantiated under an inactive parent (no Awake runs) and its network
+        // components are removed before it is activated.
         private NpcAgent InstantiateOffline(GameObject prefabRoot, Vector3 position, Quaternion rotation)
         {
             GameObject holder = new GameObject("NpcOfflineSpawn");
@@ -166,7 +256,7 @@ namespace Anachronism.Npc
             return instance.GetComponentInChildren<NpcAgent>();
         }
 
-        /// <summary>Réglages de l'hôte : retire tous les PNJ et en refait apparaître de nouveaux (positions, skins).</summary>
+        /// <summary>Host settings: removes every NPC and spawns new ones (positions, skins).</summary>
         public void RespawnAll()
         {
             if (!CanCommandNpcs())
@@ -179,11 +269,14 @@ namespace Anachronism.Npc
             }
 
             _npcs.Clear();
+            _spotClaims.Clear();
+            foreach (ZoneStay stay in _zoneStays.Values)
+                stay.Standing.Clear();
             _groups.Clear();
             SpawnAll();
         }
 
-        /// <summary>Réglages de l'hôte : chaque PNJ reçoit un nouveau skin au hasard, sans changer de comportement.</summary>
+        /// <summary>Host settings: each NPC gets a new random skin, without changing behaviour.</summary>
         public void RerollSkins()
         {
             if (!IsOnline)
@@ -197,7 +290,7 @@ namespace Anachronism.Npc
             }
         }
 
-        /// <summary>Point au hasard sur le NavMesh, tiré comme les PNJ (sert aussi à faire apparaître les joueurs).</summary>
+        /// <summary>Random point on the NavMesh, picked like the NPCs (also used to spawn players).</summary>
         public bool TryGetRandomPoint(out Vector3 point)
         {
             if (_totalArea <= 0f)
@@ -210,12 +303,16 @@ namespace Anachronism.Npc
             return true;
         }
 
-        // Désactivé chez un client pur (Start) : seuls l'hôte et la scène de test hors ligne pilotent les PNJ.
+        // Disabled on a pure client (Start): only the host and the offline test scene drive the NPCs.
         private bool CanCommandNpcs() => enabled && _totalArea > 0f;
 
         public void Despawn(NpcAgent npc)
         {
+            if (npc.Group != null)
+                Dissolve(npc.Group);
             _npcs.Remove(npc);
+            LeaveZone(npc);
+            _spotClaims.Remove(npc);
             _offNavMeshWarned.Remove(npc);
             if (IsOnline)
                 _networkManager.ServerManager.Despawn(npc.Body.gameObject);
@@ -223,43 +320,49 @@ namespace Anachronism.Npc
                 Destroy(npc.Body.gameObject);
         }
 
-        // ---------- Boucle ----------
+        // ---------- Loop ----------
 
         private void Update()
         {
-            // Fin de partie : l'hôte s'arrête, puis la map et son NavMesh se déchargent alors que les PNJ existent encore.
-            // Plus d'ordres à donner : sans cet arrêt, SetDestination et remainingDistance écrivaient une erreur
-            // par PNJ et par frame.
+            // End of game: the host stops, then the map and its NavMesh unload while the NPCs still exist.
+            // No more orders to give: without this stop, SetDestination and remainingDistance logged an error
+            // per NPC per frame.
             if (_isOnlineSession && !_networkManager.IsServerStarted)
             {
                 enabled = false;
                 return;
             }
 
+            TrySubscribeToMatch();
             float dt = Time.deltaTime;
 
             for (int i = 0; i < _npcs.Count; i++)
             {
                 NpcAgent npc = _npcs[i];
-                // Détruit sans passer par Despawn (arrêt du serveur, déchargement de la map).
+                // Destroyed without going through Despawn (server stop, map unload).
                 if (npc == null)
                 {
                     _offNavMeshWarned.Remove(npc);
+                    LeaveZone(npc);
+                    _spotClaims.Remove(npc);
                     _npcs.RemoveAt(i--);
                     continue;
                 }
 
-                // PNJ sorti du NavMesh en pleine partie : il ne peut recevoir aucun ordre (Tick en donne aussi), il
-                // attend d'y revenir. Signalé une fois pour ne pas rester figé sans explication.
+                // NPC off the NavMesh mid-game: it cannot receive any order (Tick gives some too), it waits
+                // to get back on it. Reported once so it does not freeze without explanation.
                 if (!npc.RefreshNavMeshState())
                 {
                     if (_offNavMeshWarned.Add(npc))
-                        Debug.LogWarning($"[NpcDestinationManager] {npc.Body.name} hors du NavMesh : immobile jusqu'à son retour dessus.", npc.Body);
+                        Debug.LogWarning($"[NpcDestinationManager] {npc.Body.name} off the NavMesh: idle until it gets back on it.", npc.Body);
                     continue;
                 }
 
                 _offNavMeshWarned.Remove(npc);
+                bool wasHolding = npc.IsHolding;
                 npc.Tick(dt);
+                if (!wasHolding && npc.IsHolding)
+                    OnArrivedAtZone(npc);
 
                 if (npc.NeedsDestination)
                     AssignNewDestination(npc);
@@ -268,6 +371,45 @@ namespace Anachronism.Npc
             }
 
             UpdateGroups();
+            UpdateZoneStays();
+        }
+
+        // Alone at a zone: short wait. From 2 NPCs: group duration, restarted by every newcomer. When it ends, all leave.
+        private void OnArrivedAtZone(NpcAgent npc)
+        {
+            if (_groupSettings == null || !_spotClaims.TryGetValue(npc, out SpotClaim claim)
+                || !_zoneStays.TryGetValue(claim.Zone, out ZoneStay stay))
+                return;
+
+            stay.Standing.Add(npc);
+            float duration = stay.Standing.Count == 1
+                ? _groupSettings.AloneWait
+                : UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y);
+            stay.EndTime = Time.time + duration;
+        }
+
+        private void UpdateZoneStays()
+        {
+            float now = Time.time;
+            foreach (ZoneStay stay in _zoneStays.Values)
+            {
+                if (stay.Standing.Count == 0 || now < stay.EndTime)
+                    continue;
+
+                foreach (NpcAgent npc in stay.Standing)
+                {
+                    if (npc != null)
+                        npc.ReleaseHold();
+                }
+                stay.Standing.Clear();
+            }
+        }
+
+        // An NPC removed while standing at a zone (despawn, map unload) no longer counts for that zone.
+        private void LeaveZone(NpcAgent npc)
+        {
+            foreach (ZoneStay stay in _zoneStays.Values)
+                stay.Standing.Remove(npc);
         }
 
         private void UpdateGroups()
@@ -291,7 +433,7 @@ namespace Anachronism.Npc
                     continue;
                 }
 
-                // Chef hors NavMesh : il ne mènera plus le groupe, chacun repart seul.
+                // Leader off the NavMesh: it will not lead the group anymore, everyone leaves alone.
                 if (!group.Leader.IsOnNavMesh)
                 {
                     Dissolve(group);
@@ -351,16 +493,24 @@ namespace Anachronism.Npc
             }
         }
 
+        // A group only forms if an interest zone has a spot for each member: otherwise the NPCs keep strolling alone.
         private void TryCreateGroup(NpcAgent first, NpcAgent second)
         {
             if (!RollJoin(first, second))
                 return;
 
+            NpcInterestZone zone = PickZone(2);
             NpcAgent leader = UnityEngine.Random.value < 0.5f ? first : second;
             NpcAgent follower = leader == first ? second : first;
-            Vector3 commonPoint = GetCommonPoint(leader, (first.Destination + second.Destination) * 0.5f);
+            if (zone == null || !TryClaimSpot(leader, zone) || !TryClaimSpot(follower, zone))
+            {
+                _spotClaims.Remove(leader);
+                _spotClaims.Remove(follower);
+                DelayGroupAttempt(first, second);
+                return;
+            }
 
-            NpcGroup group = new NpcGroup(leader, commonPoint, UnityEngine.Random.value < _groupSettings.DiscussChance);
+            NpcGroup group = new NpcGroup(leader, _spotClaims[leader].Position, zone);
             group.Add(follower);
             leader.LeadGroup(group);
             follower.FollowGroup(group);
@@ -375,6 +525,11 @@ namespace Anachronism.Npc
                 return;
             if (!RollJoin(npc, null))
                 return;
+            if (!TryClaimSpot(npc, group.Zone))
+            {
+                DelayGroupAttempt(npc, null);
+                return;
+            }
 
             group.Add(npc);
             npc.FollowGroup(group);
@@ -385,19 +540,15 @@ namespace Anachronism.Npc
             if (UnityEngine.Random.value < _groupSettings.JoinChance)
                 return true;
 
-            first.DelayNextGroupAttempt(_groupSettings.RetryDelay);
-            if (second != null)
-                second.DelayNextGroupAttempt(_groupSettings.RetryDelay);
+            DelayGroupAttempt(first, second);
             return false;
         }
 
-        private Vector3 GetCommonPoint(NpcAgent leader, Vector3 midpoint)
+        private void DelayGroupAttempt(NpcAgent first, NpcAgent second)
         {
-            if (NavMesh.SamplePosition(midpoint, out NavMeshHit hit, DestinationSampleRadius, NavMesh.AllAreas)
-                && leader.Agent.CalculatePath(hit.position, _path) && _path.status == NavMeshPathStatus.PathComplete)
-                return hit.position;
-
-            return leader.Destination;
+            first.DelayNextGroupAttempt(_groupSettings.RetryDelay);
+            if (second != null)
+                second.DelayNextGroupAttempt(_groupSettings.RetryDelay);
         }
 
         private Vector3 GetSlotPosition(NpcGroup group, int slotIndex)
@@ -412,30 +563,19 @@ namespace Anachronism.Npc
             return NavMesh.SamplePosition(slot, out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas) ? hit.position : leader.position;
         }
 
+        // Each member walks to its own spot on the zone border and stands there, facing the center.
         private void Arrive(NpcGroup group)
         {
             _groups.Remove(group);
-
-            if (!group.WillDiscuss)
-            {
-                for (int i = group.Count - 1; i >= 0; i--)
-                    group.Members[i].ContinueAlone();
-                return;
-            }
-
-            Vector3 centre = group.CommonPoint;
-            float radius = _groupSettings.FormationSpacing * 0.5f * Mathf.Max(1, group.Count - 1);
-            float startAngle = UnityEngine.Random.Range(0f, 360f);
-            float duration = UnityEngine.Random.Range(_groupSettings.DiscussDurationRange.x, _groupSettings.DiscussDurationRange.y);
+            NpcInterestZone zone = group.Zone;
 
             for (int i = group.Count - 1; i >= 0; i--)
             {
-                float angle = startAngle + i * 360f / group.Count;
-                Vector3 spot = centre + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
-                if (NavMesh.SamplePosition(spot, out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas))
-                    spot = hit.position;
-
-                group.Members[i].StartDiscussion(spot, centre, duration);
+                NpcAgent member = group.Members[i];
+                if (_spotClaims.TryGetValue(member, out SpotClaim claim) && claim.Zone == zone)
+                    member.GoToSpot(claim.Position, zone.Center);
+                else
+                    member.ContinueAlone();
             }
         }
 
@@ -451,13 +591,102 @@ namespace Anachronism.Npc
 
         private void AssignNewDestination(NpcAgent npc)
         {
-            if (TryGetDestination(npc, out Vector3 destination))
+            _spotClaims.Remove(npc);
+
+            if (_groupSettings != null && UnityEngine.Random.value < npc.Behaviour.Curiosity && TryVisitZone(npc))
+                return;
+
+            if (!TryGetDestination(npc, out Vector3 destination))
             {
-                bool isFinal = GetNextWaypoint(npc, destination, out Vector3 waypoint);
-                npc.BeginWalk(destination, waypoint, isFinal);
+                npc.Wait(1f);   // retry in 1 s
+                return;
             }
-            else
-                npc.Wait(1f);   // réessaie dans 1 s
+
+            bool isFinal = GetNextWaypoint(npc, destination, out Vector3 waypoint);
+            npc.BeginWalk(destination, waypoint, isFinal);
+        }
+
+        // ---------- Interest zones ----------
+
+        private bool TryVisitZone(NpcAgent npc)
+        {
+            NpcInterestZone zone = PickZone(1);
+            if (zone == null || !TryClaimSpot(npc, zone))
+                return false;
+
+            Vector3 spot = _spotClaims[npc].Position;
+            bool isFinal = GetNextWaypoint(npc, spot, out Vector3 waypoint);
+            npc.BeginWalk(spot, waypoint, isFinal, true, zone.Center, true);
+            return true;
+        }
+
+        // Weighted by attraction, which grows with the NPCs already there; only zones with enough free spots.
+        private NpcInterestZone PickZone(int neededSpots)
+        {
+            float total = 0f;
+            foreach (NpcInterestZone zone in _zones)
+                total += ZoneWeight(zone, neededSpots);
+            if (total <= 0f)
+                return null;
+
+            float pick = UnityEngine.Random.value * total;
+            foreach (NpcInterestZone zone in _zones)
+            {
+                pick -= ZoneWeight(zone, neededSpots);
+                if (pick < 0f)
+                    return zone;
+            }
+            return null;
+        }
+
+        private float ZoneWeight(NpcInterestZone zone, int neededSpots)
+        {
+            if (zone == null)
+                return 0f;
+
+            int occupants = CountOccupants(zone);
+            return zone.SpotCount - occupants >= neededSpots ? zone.GetAttraction(occupants) : 0f;
+        }
+
+        private bool TryClaimSpot(NpcAgent npc, NpcInterestZone zone)
+        {
+            int count = zone.SpotCount;
+            int start = UnityEngine.Random.Range(0, count);
+            for (int i = 0; i < count; i++)
+            {
+                int index = (start + i) % count;
+                if (IsSpotTaken(zone, index))
+                    continue;
+                if (!NavMesh.SamplePosition(zone.GetSpot(index), out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas))
+                    continue;
+                if (!npc.Agent.CalculatePath(hit.position, _path) || _path.status != NavMeshPathStatus.PathComplete)
+                    continue;
+
+                _spotClaims[npc] = new SpotClaim(zone, index, hit.position);
+                return true;
+            }
+            return false;
+        }
+
+        private int CountOccupants(NpcInterestZone zone)
+        {
+            int count = 0;
+            foreach (SpotClaim claim in _spotClaims.Values)
+            {
+                if (claim.Zone == zone)
+                    count++;
+            }
+            return count;
+        }
+
+        private bool IsSpotTaken(NpcInterestZone zone, int index)
+        {
+            foreach (SpotClaim claim in _spotClaims.Values)
+            {
+                if (claim.Zone == zone && claim.Index == index)
+                    return true;
+            }
+            return false;
         }
 
         private void AssignNextWaypoint(NpcAgent npc)

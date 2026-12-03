@@ -38,11 +38,8 @@ namespace Anachronism.Editor
         private const string NpcGroupSettingsPath = "Assets/_Project/Data/Npc/NpcGroupSettings.asset";
         private const string EraPath = "Assets/_Project/Data/Eras/Era_MiddleAge.asset";
         private const string ObjectSpawnSettingsPath = "Assets/_Project/Data/World/ObjectSpawn_Greybox.asset";
-        private static readonly string[] NpcProfilePaths =
-        {
-            "Assets/_Project/Data/Npc/NpcType0.asset",
-        };
-        private const int NpcCountPerProfile = 40;
+        private const string NpcProfilePath = "Assets/_Project/Data/Npc/NpcType0.asset";
+        private const string NpcCrowdSettingsPath = "Assets/_Project/Data/Npc/NpcCrowdSettings.asset";
 
         // Points testés sous chaque zone (grille de côté N) pour trouver les surfaces qui la portent.
         private const int SurfaceSamplesPerSide = 5;
@@ -116,14 +113,8 @@ namespace Anachronism.Editor
 
                 NpcDestinationManager npcs = AddChild(root, "Npcs").AddComponent<NpcDestinationManager>();
                 var npcSettings = new SerializedObject(npcs);
-                SerializedProperty entries = npcSettings.FindProperty("_spawnEntries");
-                entries.arraySize = NpcProfilePaths.Length;
-                for (int i = 0; i < NpcProfilePaths.Length; i++)
-                {
-                    SerializedProperty entry = entries.GetArrayElementAtIndex(i);
-                    entry.FindPropertyRelative("_profile").objectReferenceValue = Load<Object>(NpcProfilePaths[i]);
-                    entry.FindPropertyRelative("_count").intValue = NpcCountPerProfile;
-                }
+                npcSettings.FindProperty("_profile").objectReferenceValue = Load<Object>(NpcProfilePath);
+                npcSettings.FindProperty("_crowdSettings").objectReferenceValue = Load<Object>(NpcCrowdSettingsPath);
                 npcSettings.FindProperty("_groupSettings").objectReferenceValue = Load<Object>(NpcGroupSettingsPath);
                 npcSettings.ApplyModifiedPropertiesWithoutUndo();
 

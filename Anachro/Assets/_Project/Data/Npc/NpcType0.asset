@@ -36,7 +36,9 @@ MonoBehaviour:
     _animPlaybackSpeed: 1
   _behaviours:
   - {fileID: 11400000, guid: 4f73cdedb9d45b34f8a86b5108411dd0, type: 2}
-  _defaultBehaviour: {fileID: 11400000, guid: 4f73cdedb9d45b34f8a86b5108411dd0, type: 2}
+  - {fileID: 11400000, guid: 0401a030652e9854597428c27915f5c4, type: 2}
+  - {fileID: 11400000, guid: 97fc310938053694899da1a02094a642, type: 2}
+  - {fileID: 11400000, guid: 5ad02199fc4a0694eabd485f03f1c294, type: 2}
   _playerMovement: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
   _acceleration: 28
   _speedChangeRate: 12

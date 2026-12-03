@@ -1,3 +1,4 @@
+using Anachronism.Core;
 using UnityEngine;
 
 namespace Anachronism.Npc
@@ -5,42 +6,50 @@ namespace Anachronism.Npc
     [CreateAssetMenu(menuName = "Anachronism/Npc Behaviour", fileName = "NpcBehaviour")]
     public class NpcBehaviour : ScriptableObject
     {
+        [Header("Personality")]
+        [Tooltip("Chance, on each new trip alone, to head to an interest zone (table, stall) instead of strolling. The more NPCs already there, the more likely that zone is picked.")]
+        [SerializeField, Percent] private float _curiosity = 0.3f;
+        [Tooltip("Can form a group with nearby NPCs. A group heads to an interest zone with enough free spots, otherwise it breaks up.")]
+        [SerializeField] private bool _allowsWalkingGroups = true;
+
         [Header("Sprint")]
-        [Tooltip("Chance de faire tout un trajet en sprint (0 = jamais, 1 = toujours).")]
-        [SerializeField, Range(0f, 1f)] private float _sprintChance = 0.1f;
-        [Tooltip("Chance par seconde de partir en sprint en plein trajet. 0.02 = environ un sprint toutes les 50 s de marche.")]
-        [SerializeField] private float _sprintBurstChancePerSecond = 0.02f;
-        [Tooltip("Durée d'un sprint ponctuel, tirée entre min (x) et max (y) secondes.")]
+        [Tooltip("Chance to sprint for a whole trip (0 % = never, 100 % = always).")]
+        [SerializeField, Percent] private float _sprintChance = 0.1f;
+        [Tooltip("Chance per second to start sprinting mid-trip. 2 %/s = roughly one sprint every 50 s of walking.")]
+        [SerializeField, Percent(10f, "%/s")] private float _sprintBurstChancePerSecond = 0.02f;
+        [Tooltip("Duration of a mid-trip sprint, picked between min (x) and max (y) seconds.")]
         [SerializeField] private Vector2 _sprintBurstDuration = new Vector2(1f, 3f);
 
         [Header("Imperfection")]
-        [Tooltip("Écart latéral pendant la marche, pour ne pas avancer comme sur un rail (0 = parfaitement droit). Divisé par 2 en sprint.")]
+        [Tooltip("Sideways drift while walking, so the NPC does not move like it is on rails (0 = perfectly straight). Halved while sprinting.")]
         [SerializeField, Range(0f, 0.6f)] private float _wanderAmount = 0.25f;
-        [Tooltip("Fréquence de ces écarts (plus haut : zigzague plus vite).")]
+        [Tooltip("Frequency of that drift (higher: zigzags faster).")]
         [SerializeField] private float _wanderFrequency = 0.6f;
-        [Tooltip("Petites variations du regard autour de la direction de marche (degrés).")]
+        [Tooltip("Small variations of the facing around the walking direction (degrees).")]
         [SerializeField] private float _headingNoiseDegrees = 8f;
 
-        [Header("Départ et arrivée")]
-        [Tooltip("Temps de réaction avant de partir vers une nouvelle destination, tiré entre min (x) et max (y) secondes.")]
+        [Header("Departure and arrival")]
+        [Tooltip("Reaction time before heading to a new destination, picked between min (x) and max (y) seconds.")]
         [SerializeField] private Vector2 _reactionDelayRange = new Vector2(0.2f, 0.6f);
-        [Tooltip("Chance de s'arrêter un moment à l'arrivée (0 = repart aussitôt, 1 = s'arrête toujours).")]
-        [SerializeField, Range(0f, 1f)] private float _pauseChance = 0.5f;
-        [Tooltip("Durée de l'arrêt à l'arrivée, tirée entre min (x) et max (y) secondes.")]
+        [Tooltip("When strolling: chance to stop for a while on arrival (0 % = leaves right away, 100 % = always stops). At an interest zone, the times set in NpcGroupSettings apply.")]
+        [SerializeField, Percent] private float _pauseChance = 0.5f;
+        [Tooltip("Duration of the stop on arrival, picked between min (x) and max (y) seconds.")]
         [SerializeField] private Vector2 _pauseDurationRange = new Vector2(0.5f, 2f);
 
         [Header("Destinations")]
-        [Tooltip("Distance à laquelle le PNJ choisit sa prochaine destination, tirée entre min (x) et max (y) mètres.")]
+        [Tooltip("When strolling: distance of the next destination, picked between min (x) and max (y) meters.")]
         [SerializeField] private Vector2 _walkDistanceRange = new Vector2(8f, 25f);
 
-        [Header("Points intermédiaires")]
-        [Tooltip("Longueur des tronçons qui découpent un trajet, tirée entre min (x) et max (y) mètres. Plus court : trajet plus sinueux.")]
+        [Header("Waypoints")]
+        [Tooltip("Length of the legs a trip is split into, picked between min (x) and max (y) meters. Shorter: more winding trip.")]
         [SerializeField] private Vector2 _waypointSpacingRange = new Vector2(2.5f, 5f);
-        [Tooltip("Angle max d'un tronçon par rapport au chemin le plus court (degrés). 0 = tout droit, 90 = très sinueux.")]
+        [Tooltip("Max angle of a leg from the shortest path (degrees). 0 = straight, 90 = very winding.")]
         [SerializeField, Range(0f, 90f)] private float _waypointMaxAngle = 55f;
-        [Tooltip("Distance à un point intermédiaire à partir de laquelle le PNJ enchaîne sur le suivant (m).")]
+        [Tooltip("Distance to a waypoint at which the NPC moves on to the next one (m).")]
         [SerializeField, Min(0.1f)] private float _waypointReachDistance = 1.2f;
 
+        public float Curiosity => _curiosity;
+        public bool AllowsWalkingGroups => _allowsWalkingGroups;
         public float SprintChance => _sprintChance;
         public float SprintBurstChancePerSecond => _sprintBurstChancePerSecond;
         public Vector2 SprintBurstDuration => _sprintBurstDuration;

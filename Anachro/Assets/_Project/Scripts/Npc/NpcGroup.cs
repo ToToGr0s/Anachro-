@@ -7,17 +7,17 @@ namespace Anachronism.Npc
     {
         private readonly List<NpcAgent> _members = new();
 
-        public NpcGroup(NpcAgent leader, Vector3 commonPoint, bool willDiscuss)
+        public NpcGroup(NpcAgent leader, Vector3 commonPoint, NpcInterestZone zone)
         {
             Leader = leader;
             CommonPoint = commonPoint;
-            WillDiscuss = willDiscuss;
+            Zone = zone;
             _members.Add(leader);
         }
 
         public NpcAgent Leader { get; }
         public Vector3 CommonPoint { get; }
-        public bool WillDiscuss { get; }
+        public NpcInterestZone Zone { get; }
         public int Count => _members.Count;
         public IReadOnlyList<NpcAgent> Members => _members;
         public bool IsValid => Leader != null && _members.Count >= 2 && _members[0] == Leader;

@@ -1,0 +1,54 @@
+using Anachronism.Npc;
+using UnityEditor;
+using UnityEditor.IMGUI.Controls;
+using UnityEngine;
+
+namespace Anachronism.Editor
+{
+    [CustomEditor(typeof(NpcInterestZone))]
+    public sealed class NpcInterestZoneEditor : UnityEditor.Editor
+    {
+        private readonly BoxBoundsHandle _boxHandle = new BoxBoundsHandle { axes = PrimitiveBoundsHandle.Axes.X | PrimitiveBoundsHandle.Axes.Z };
+        private readonly SphereBoundsHandle _circleHandle = new SphereBoundsHandle { axes = PrimitiveBoundsHandle.Axes.X | PrimitiveBoundsHandle.Axes.Z };
+
+        private void OnSceneGUI()
+        {
+            var zone = (NpcInterestZone)target;
+            var settings = new SerializedObject(zone);
+            bool isCircle = settings.FindProperty("_shape").enumValueIndex == (int)NpcInterestShape.Circle;
+
+            using (new Handles.DrawingScope(Matrix4x4.TRS(zone.transform.position, zone.transform.rotation, Vector3.one)))
+            {
+                if (isCircle)
+                {
+                    SerializedProperty radius = settings.FindProperty("_radius");
+                    _circleHandle.center = Vector3.zero;
+                    _circleHandle.radius = radius.floatValue;
+                    EditorGUI.BeginChangeCheck();
+                    _circleHandle.DrawHandle();
+                    if (!EditorGUI.EndChangeCheck())
+                        return;
+
+                    Undo.RecordObject(zone, "Resize NPC interest zone");
+                    radius.floatValue = _circleHandle.radius;
+                }
+                else
+                {
+                    SerializedProperty size = settings.FindProperty("_size");
+                    _boxHandle.center = Vector3.zero;
+                    _boxHandle.size = new Vector3(size.vector2Value.x, 0f, size.vector2Value.y);
+                    EditorGUI.BeginChangeCheck();
+                    _boxHandle.DrawHandle();
+                    if (!EditorGUI.EndChangeCheck())
+                        return;
+
+                    Undo.RecordObjects(new Object[] { zone, zone.transform }, "Resize NPC interest zone");
+                    zone.transform.position += zone.transform.rotation * _boxHandle.center;
+                    size.vector2Value = new Vector2(_boxHandle.size.x, _boxHandle.size.z);
+                }
+
+                settings.ApplyModifiedProperties();
+            }
+        }
+    }
+}

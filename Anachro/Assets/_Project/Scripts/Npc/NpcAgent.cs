@@ -7,7 +7,7 @@ using UnityEditor;
 
 namespace Anachronism.Npc
 {
-    // Sur l'enfant « Controller » du PNJ : il pilote le NavMeshAgent de la racine et le skin de l'enfant « Model ».
+    // On the NPC's "Controller" child: drives the root NavMeshAgent and the skin of the "Model" child.
     public class NpcAgent : MonoBehaviour
     {
         private enum State { Idle, Reacting, Walking, Pausing }
@@ -16,15 +16,15 @@ namespace Anachronism.Npc
         private const float SlotRefreshDistance = 0.3f;
 
         public NavMeshAgent Agent { get; private set; }
-        /// <summary>Racine du PNJ : l'objet que le NavMeshAgent déplace et que le réseau synchronise.</summary>
+        /// <summary>NPC root: the object the NavMeshAgent moves and the network syncs.</summary>
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
         public NpcBehaviour Behaviour { get; private set; }
         public int VisualIndex { get; private set; }
         public float BaseSpeed => _baseSpeed;
         /// <summary>
-        /// Agent sur le NavMesh à la dernière boucle du manager. Hors NavMesh, l'agent ne peut recevoir aucun ordre.
-        /// Mis en cache une fois par frame : isOnNavMesh est un appel natif, lu aussi dans la recherche de groupes (n²).
+        /// Agent on the NavMesh at the manager's last loop. Off the NavMesh, the agent cannot receive any order.
+        /// Cached once per frame: isOnNavMesh is a native call, also read by the group search (n²).
         /// </summary>
         public bool IsOnNavMesh { get; private set; }
 
@@ -35,8 +35,10 @@ namespace Anachronism.Npc
         public Vector3 Destination => _destination;
         public bool IsWalking => _state == State.Walking;
         public bool IsInGroup => Group != null;
-        // Hors NavMesh : FindNewGroups parcourt tous les PNJ, même ceux que la boucle a sautés.
-        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh;
+        /// <summary>Standing at an interest zone spot until the manager releases it (zone timer).</summary>
+        public bool IsHolding => _state == State.Pausing && _isHolding;
+        // Off the NavMesh: FindNewGroups goes through every NPC, even those the loop skipped.
+        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh && Behaviour.AllowsWalkingGroups;
         public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && _isFinalWaypoint
                                             && !Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance;
 
@@ -45,7 +47,8 @@ namespace Anachronism.Npc
 
         private bool _hasFaceTarget;
         private Vector3 _faceTarget;
-        private float _pauseOverride;
+        private bool _holdOnArrival;
+        private bool _isHolding;
         private float _groupRetryTimer;
         private bool _needsWaypointNow;
         private float _stuckTimer;
@@ -74,12 +77,12 @@ namespace Anachronism.Npc
             _seed = Random.value * 1000f;
         }
 
-        // Hors ligne ou côté serveur : IA complète + visuel.
+        // Offline or server side: full AI + visual.
         public void Init(NpcProfile profile)
         {
             InitVisual(profile, profile.WalkSpeed);
             SetVisual(profile.RandomVisualIndex());
-            Behaviour = profile.DefaultBehaviour;
+            Behaviour = profile.RandomBehaviour();
 
             Agent.speed = profile.WalkSpeed;
             Agent.acceleration = profile.Acceleration;
@@ -90,9 +93,9 @@ namespace Anachronism.Npc
             Agent.updateRotation = false;
         }
 
-        // Client en ligne : pas d'IA (le serveur déplace le PNJ), seulement le modèle et l'Animator.
-        // La vitesse de base sert à l'échelle de l'Animator, elle doit être celle envoyée par le serveur.
-        // Le visuel arrive ensuite avec l'index synchronisé (SetVisual).
+        // Online client: no AI (the server moves the NPC), only the model and the Animator.
+        // The base speed scales the Animator, it must be the one sent by the server.
+        // The visual then comes with the synced index (SetVisual).
         public void InitVisual(NpcProfile profile, float baseSpeed)
         {
             Profile = profile;
@@ -109,25 +112,25 @@ namespace Anachronism.Npc
             _skin.Apply(visual, _baseSpeed, Profile.SprintSpeedMultiplier);
         }
 
-        public void SetBehaviour(NpcBehaviour behaviour)
-        {
-            if (behaviour != null && Profile.HasBehaviour(behaviour))
-                Behaviour = behaviour;
-        }
+        public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isFinalWaypoint) =>
+            BeginWalk(destination, firstWaypoint, isFinalWaypoint, false, default, false);
 
-        public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isFinalWaypoint)
+        /// <param name="faceTarget">Point the NPC looks at while it stands there (center of an interest zone).</param>
+        /// <param name="holdOnArrival">Stands on arrival until <see cref="ReleaseHold"/>, instead of the personality's pause.</param>
+        public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isFinalWaypoint, bool hasFaceTarget, Vector3 faceTarget, bool holdOnArrival)
         {
             _destination = destination;
             _pendingTarget = firstWaypoint;
             _isFinalWaypoint = isFinalWaypoint;
-            _willPauseAtDestination = Random.value < Behaviour.PauseChance;
+            _holdOnArrival = holdOnArrival;
+            _willPauseAtDestination = holdOnArrival || Random.value < Behaviour.PauseChance;
 
-            // Tout le trajet en sprint ?
+            // Sprint the whole trip?
             _isSprinting = Random.value < Behaviour.SprintChance;
             _stuckTimer = 0f;
             _burstTimer = -1f;
-            _hasFaceTarget = false;
-            _pauseOverride = 0f;
+            _hasFaceTarget = hasFaceTarget;
+            _faceTarget = faceTarget;
 
             if (_skipNextReaction)
             {
@@ -188,19 +191,30 @@ namespace Anachronism.Npc
             _state = State.Idle;
         }
 
-        internal void StartDiscussion(Vector3 spot, Vector3 centre, float duration)
+        // Group arrived at its interest zone: each member walks to its own spot and stands there.
+        internal void GoToSpot(Vector3 spot, Vector3 centre)
         {
             Group = null;
             _destination = spot;
             _pendingTarget = spot;
             _isFinalWaypoint = true;
             _willPauseAtDestination = true;
+            _holdOnArrival = true;
             _isSprinting = false;
             _faceTarget = centre;
             _hasFaceTarget = true;
-            _pauseOverride = duration;
             ApplyWaypoint();
             _state = State.Walking;
+        }
+
+        internal void ReleaseHold()
+        {
+            if (!IsHolding)
+                return;
+
+            _isHolding = false;
+            _hasFaceTarget = false;
+            _state = State.Idle;
         }
 
         private void LeaveGroup()
@@ -224,6 +238,7 @@ namespace Anachronism.Npc
         {
             LeaveGroup();
             _timer = seconds;
+            _isHolding = false;
             _isSprinting = false;
             _state = State.Pausing;
         }
@@ -256,6 +271,8 @@ namespace Anachronism.Npc
                     break;
 
                 case State.Pausing:
+                    if (_isHolding)
+                        break;
                     _timer -= dt;
                     if (_timer <= 0f)
                     {
@@ -299,9 +316,9 @@ namespace Anachronism.Npc
             {
                 if (HasArrived())
                 {
-                    float pause = _pauseOverride > 0f ? _pauseOverride : Random.Range(Behaviour.PauseDurationRange.x, Behaviour.PauseDurationRange.y);
-                    _pauseOverride = 0f;
-                    Wait(pause);
+                    Wait(Random.Range(Behaviour.PauseDurationRange.x, Behaviour.PauseDurationRange.y));
+                    _isHolding = _holdOnArrival;
+                    _holdOnArrival = false;
                 }
                 return;
             }
@@ -321,7 +338,7 @@ namespace Anachronism.Npc
 
             if (!_isSprinting)
             {
-                // Sprint ponctuel en plein trajet
+                // Short sprint mid-trip
                 if (Random.value < Behaviour.SprintBurstChancePerSecond * dt)
                 {
                     _isSprinting = true;
@@ -352,7 +369,7 @@ namespace Anachronism.Npc
             float speed = vel.magnitude;
             if (speed < 0.1f) return;
 
-            // On court plus droit qu'on ne marche
+            // Running is straighter than walking
             float amount = Behaviour.WanderAmount * (_isSprinting ? 0.5f : 1f);
 
             Vector3 right = Vector3.Cross(Vector3.up, vel / speed);
@@ -379,7 +396,7 @@ namespace Anachronism.Npc
             Body.rotation = Quaternion.Slerp(Body.rotation, target, Profile.TurnSmoothing * dt);
         }
 
-        // Piloté par la seule vitesse horizontale (règle réseau 5) : un client la mesure sur le transform synchronisé.
+        // Driven by horizontal speed only (network rule 5): a client measures it on the synced transform.
         public void UpdateAnimator(float horizontalSpeed, float dt)
         {
             _skin.SetSpeed(horizontalSpeed, dt);
@@ -435,7 +452,7 @@ namespace Anachronism.Npc
                 {
                     Gizmos.color = Color.white;
                     Gizmos.DrawLine(head, _faceTarget + Vector3.up * GroupGizmoHeight);
-                    Handles.Label(head + Vector3.up * 0.3f, "discute");
+                    Handles.Label(head + Vector3.up * 0.3f, "at zone");
                 }
                 return;
             }
@@ -451,7 +468,7 @@ namespace Anachronism.Npc
             if (leader == this)
             {
                 Gizmos.DrawSphere(head, 0.3f);
-                Handles.Label(head + Vector3.up * 0.4f, $"Groupe : {Group.Count}{(Group.WillDiscuss ? " (discussion)" : string.Empty)}");
+                Handles.Label(head + Vector3.up * 0.4f, $"Group: {Group.Count}{(Group.Zone != null ? " → " + Group.Zone.name : string.Empty)}");
                 Vector3 point = Group.CommonPoint + Vector3.up * GizmoLift;
                 Handles.DrawWireDisc(point, Vector3.up, 0.8f);
                 Handles.DrawDottedLine(Body.position + Vector3.up * GizmoLift, point, 4f);
