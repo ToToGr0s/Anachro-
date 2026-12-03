@@ -1,3 +1,4 @@
+using Anachronism.Core;
 using UnityEngine;
 
 namespace Anachronism.Npc
@@ -5,31 +6,43 @@ namespace Anachronism.Npc
     [CreateAssetMenu(menuName = "Anachronism/Npc Group Settings", fileName = "NpcGroupSettings")]
     public class NpcGroupSettings : ScriptableObject
     {
-        [Header("Groupe")]
-        [Tooltip("Nombre max de PNJ dans un groupe qui marche ensemble (chef compris).")]
+        [Header("Group")]
+        [Tooltip("Max number of NPCs in a group walking together (leader included). Keep it at or below the interest zones' spots, or a group never finds room.")]
         [SerializeField, Min(2)] private int _maxGroupSize = 4;
 
-        [Header("Conscience des voisins")]
-        [Tooltip("Distance (m) en dessous de laquelle deux PNJ qui marchent peuvent former un groupe.")]
+        [Header("Neighbour awareness")]
+        [Tooltip("Distance (m) below which two walking NPCs can form a group.")]
         [SerializeField, Min(0f)] private float _awarenessRadius = 4f;
-        [Tooltip("Rayon (m) autour de chaque destination : deux PNJ ne se regroupent que si leurs destinations sont aussi proches.")]
+        [Tooltip("Radius (m) around each destination: two NPCs only group up if they were heading this close to each other.")]
         [SerializeField, Min(0f)] private float _destinationZoneRadius = 6f;
-        [Tooltip("Chance de former ou rejoindre un groupe quand les conditions sont réunies (0 = jamais, 1 = toujours).")]
-        [SerializeField, Range(0f, 1f)] private float _joinChance = 0.3f;
-        [Tooltip("Attente (s) avant de retenter de se regrouper après un refus.")]
+        [Tooltip("Chance to form or join a group when the conditions are met: walking together, or going to a table where NPCs already stand (0 % = never, 100 % = always).")]
+        [SerializeField, Percent] private float _joinChance = 0.3f;
+        [Tooltip("Wait (s) before trying to group up again after a refusal.")]
         [SerializeField, Min(0f)] private float _retryDelay = 5f;
 
         [Header("Formation")]
-        [Tooltip("Écart (m) entre les PNJ côte à côte dans un groupe qui marche.")]
+        [Tooltip("Spacing (m) between NPCs side by side in a walking group.")]
         [SerializeField, Min(0.5f)] private float _formationSpacing = 1.2f;
-        [Tooltip("Retard (m) sur sa place au-delà duquel un membre sprinte pour rattraper le groupe.")]
+        [Tooltip("Distance (m) behind its slot beyond which a member sprints to catch up with the group.")]
         [SerializeField, Min(0f)] private float _catchUpDistance = 1.5f;
+        [Tooltip("Distance (m) from its slot beyond which a member is lagging behind (blocked by an object, for example).")]
+        [SerializeField, Min(0f)] private float _maxLagDistance = 6f;
+        [Tooltip("How long (s) a member may lag behind before it leaves the group and goes its own way.")]
+        [SerializeField, Min(0f)] private float _maxLagTime = 3f;
 
-        [Header("Arrivée")]
-        [Tooltip("Chance qu'un groupe s'arrête pour discuter en cercle à l'arrivée (sinon chacun repart seul).")]
-        [SerializeField, Range(0f, 1f)] private float _discussChance = 0.5f;
-        [Tooltip("Durée de la discussion, tirée entre min (x) et max (y) secondes.")]
-        [SerializeField] private Vector2 _discussDurationRange = new Vector2(3f, 8f);
+        [Header("At an interest zone")]
+        [Tooltip("How long (s) an NPC alone at an interest zone waits for someone before leaving.")]
+        [SerializeField, Min(0f)] private float _aloneWait = 5f;
+        [Tooltip("How long a group of 2 or more NPCs stays at an interest zone, picked between min (x) and max (y) seconds. Restarts each time a new NPC joins; when it ends, the whole group leaves.")]
+        [SerializeField] private Vector2 _groupDuration = new Vector2(8f, 12f);
+        [Tooltip("How long (s) the NPCs at a zone wait for the ones still on their way. After that, the late ones lose their spot and go elsewhere.")]
+        [SerializeField, Min(0f)] private float _maxWaitForLatecomers = 10f;
+
+        // [Percent] only bounds the inspector slider: values set by script or in the asset file are clamped here.
+        private void OnValidate()
+        {
+            _joinChance = Mathf.Clamp01(_joinChance);
+        }
 
         public int MaxGroupSize => _maxGroupSize;
         public float AwarenessRadius => _awarenessRadius;
@@ -38,7 +51,10 @@ namespace Anachronism.Npc
         public float RetryDelay => _retryDelay;
         public float FormationSpacing => _formationSpacing;
         public float CatchUpDistance => _catchUpDistance;
-        public float DiscussChance => _discussChance;
-        public Vector2 DiscussDurationRange => _discussDurationRange;
+        public float MaxLagDistance => _maxLagDistance;
+        public float MaxLagTime => _maxLagTime;
+        public float AloneWait => _aloneWait;
+        public Vector2 GroupDuration => _groupDuration;
+        public float MaxWaitForLatecomers => _maxWaitForLatecomers;
     }
 }

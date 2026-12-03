@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Anachronism.Npc
+{
+    // The NPCs of the map and their number: spawned when the map loads, resized at the start of each round.
+    // Removed is raised for every NPC that leaves the list (despawned or destroyed with the map), so the other
+    // parts can forget it.
+    internal sealed class NpcCrowd
+    {
+        private readonly List<NpcAgent> _npcs = new();
+        private readonly NpcSpawner _spawner;
+        private readonly NpcCrowdSettings _settings;
+        private readonly Object _logContext;
+
+        public NpcCrowd(NpcSpawner spawner, NpcCrowdSettings settings, Object logContext)
+        {
+            _spawner = spawner;
+            _settings = settings;
+            _logContext = logContext;
+        }
+
+        public event Action<NpcAgent> Removed;
+
+        public IReadOnlyList<NpcAgent> Npcs => _npcs;
+
+        public void Fill(int players) => SpawnUpTo(TargetCount(players));
+
+        // The map loads while the host is still alone: the crowd is resized once everyone is in the game, at the start
+        // of each round. It then stays fixed for the round: a player who leaves does not remove NPCs.
+        // Players may already see the map ("Replay"): NPCs appear and disappear away from them. NPCs to remove that
+        // are near a player stay until a later round, so the crowd may be a bit larger than the target for a round.
+        // TODO (Olivier) : rework the spawn method (O03), today random NavMesh points away from the players.
+        public void Adjust(int players)
+        {
+            for (int i = _npcs.Count - 1; i >= 0; i--)
+            {
+                if (_npcs[i] == null)
+                    ForgetDestroyedAt(i);
+            }
+
+            if (_settings == null)
+            {
+                Debug.LogWarning("NpcCrowd: no NpcCrowdSettings assigned, crowd not adjusted.", _logContext);
+                return;
+            }
+
+            int target = _settings.GetCount(players);
+            _spawner.CollectPlayers();
+            SpawnUpTo(target);
+
+            for (int i = _npcs.Count - 1; i >= 0 && _npcs.Count > target; i--)
+            {
+                if (_spawner.IsFarFromPlayers(_npcs[i].Body.position))
+                    Despawn(_npcs[i]);
+            }
+            _spawner.ForgetPlayers();
+
+            if (Debug.isDebugBuild)
+                Debug.Log($"[NpcCrowd] Crowd adjusted to {_npcs.Count} NPCs (target {target}).", _logContext);
+        }
+
+        public void Clear()
+        {
+            for (int i = _npcs.Count - 1; i >= 0; i--)
+            {
+                if (_npcs[i] != null)
+                    Despawn(_npcs[i]);
+                else
+                    ForgetDestroyedAt(i);
+            }
+        }
+
+        // Destroyed without a despawn (server stop, map unload): it only has to leave the list.
+        public void ForgetDestroyedAt(int index)
+        {
+            NpcAgent npc = _npcs[index];
+            _npcs.RemoveAt(index);
+            Removed?.Invoke(npc);
+        }
+
+        private void SpawnUpTo(int target)
+        {
+            while (_npcs.Count < target)
+            {
+                NpcAgent npc = _spawner.Spawn();
+                // Profile not usable: already reported by the spawner, no point trying again.
+                if (npc == null)
+                    return;
+                _npcs.Add(npc);
+            }
+        }
+
+        private void Despawn(NpcAgent npc)
+        {
+            _npcs.Remove(npc);
+            Removed?.Invoke(npc);
+            _spawner.Remove(npc);
+        }
+
+        private int TargetCount(int players)
+        {
+            if (_settings != null)
+                return _settings.GetCount(players);
+
+            Debug.LogWarning("NpcCrowd: no NpcCrowdSettings assigned, no NPC spawned.", _logContext);
+            return 0;
+        }
+    }
+}

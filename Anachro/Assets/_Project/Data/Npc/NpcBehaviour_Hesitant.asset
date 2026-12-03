@@ -10,18 +10,20 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 828765e3fc280b442995690c00bf131e, type: 3}
-  m_Name: NpcBehaviour_Default
+  m_Name: NpcBehaviour_Hesitant
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Npc.NpcBehaviour
-  _sprintChance: 0.1
-  _sprintBurstChancePerSecond: 0.02
+  _curiosity: 0.3
+  _allowsWalkingGroups: 1
+  _sprintChance: 0.05
+  _sprintBurstChancePerSecond: 0.03
   _sprintBurstDuration: {x: 1, y: 3}
-  _wanderAmount: 0.25
+  _wanderAmount: 0.35
   _wanderFrequency: 0.6
-  _headingNoiseDegrees: 8
-  _reactionDelayRange: {x: 0.2, y: 0.6}
-  _pauseChance: 0.5
-  _pauseDurationRange: {x: 0.5, y: 2}
-  _walkDistanceRange: {x: 8, y: 25}
-  _waypointSpacingRange: {x: 2.5, y: 5}
-  _waypointMaxAngle: 55
+  _headingNoiseDegrees: 15
+  _reactionDelayRange: {x: 0.6, y: 1.5}
+  _pauseChance: 0.8
+  _pauseDurationRange: {x: 0.5, y: 2.5}
+  _walkDistanceRange: {x: 4, y: 10}
+  _waypointSpacingRange: {x: 1.5, y: 3}
+  _waypointMaxAngle: 70
   _waypointReachDistance: 1.2

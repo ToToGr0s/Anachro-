@@ -1,66 +1,62 @@
-using System;
 using System.Collections.Generic;
 using Anachronism.Network;
 using FishNet;
 using FishNet.Managing;
-using FishNet.Object;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace Anachronism.Npc
 {
-    // Fait apparaître les PNJ et leur choisit des destinations au hasard sur le NavMesh (tirage pondéré par l'aire).
-    // En ligne, seul l'hôte fait apparaître les PNJ et pilote leur IA ; les clients les reçoivent par le réseau (NetworkNpc).
+    // Runs the NPCs on the host: each frame it ticks them and tells them where to go next, a stroll or a spot at an
+    // interest zone. It keeps the settings and the public API, and delegates the rest:
+    // NpcCrowd (which NPCs exist), NpcNavMeshSampler (paths), NpcZoneBook (zones and spots), NpcGroupCoordinator (groups).
+    // Online, only the host runs this loop; clients receive the NPCs over the network (NetworkNpc).
     public class NpcDestinationManager : MonoBehaviour
     {
-        [Serializable]
-        private class SpawnEntry
-        {
-            [SerializeField] private NpcProfile _profile;
-            [SerializeField] private int _count = 5;
-
-            public NpcProfile Profile => _profile;
-            public int Count => _count;
-        }
-
         [Header("Spawn")]
-        [SerializeField] private List<SpawnEntry> _spawnEntries = new();
+        [Tooltip("NPC type spawned on this map (visuals and personalities).")]
+        [SerializeField] private NpcProfile _profile;
+        [Tooltip("How many NPCs depending on the number of players. Adjusted when the scouting phase starts.")]
+        [SerializeField] private NpcCrowdSettings _crowdSettings;
+        [Tooltip("Parent of the NPCs in the offline test scene. Online, NPCs have no parent.")]
         [SerializeField] private Transform _npcParent;
 
         [Header("Destinations")]
+        [Tooltip("Tries to find a reachable stroll destination before waiting 1 s and trying again.")]
         [SerializeField] private int _maxAttempts = 15;
 
-        [Header("Regroupement")]
+        [Header("Groups")]
+        [Tooltip("Group settings (walking groups and time spent at an interest zone). Empty: NPCs never group up and do not stop at interest zones.")]
         [SerializeField] private NpcGroupSettings _groupSettings;
 
-        private const float WaypointSampleRadius = 2f;
-        private const float DestinationSampleRadius = 4f;
-        private const float MaxDetourRatio = 1.3f;
-        private const float MinProgressRatio = 0.5f;
-        private const int MaxPathCorners = 64;
+        // NavMesh paths are the costly part of the loop: NPCs that need a destination or a waypoint queue up,
+        // and only this many are served per frame, so many NPCs leaving together do not cause a spike.
+        private const int PathRequestsPerFrame = 4;
+        private const float RetryDelay = 1f;
 
-        private readonly List<NpcAgent> _npcs = new();
-        private readonly List<NpcGroup> _groups = new();
-        private NavMeshPath _path;
-        private NavMeshPath _checkPath;
-        private readonly Vector3[] _corners = new Vector3[MaxPathCorners];
-        private readonly Vector3[] _checkCorners = new Vector3[MaxPathCorners];
-        private NavMeshTriangulation _triangulation;
-        private float[] _cumulativeAreas;
-        private float _totalArea;
-        private NetworkManager _networkManager; // null hors ligne (scène de test lancée sans Boot)
-        // Partie en ligne démarrée côté hôte : quand le serveur s'arrête, la boucle s'arrête avec lui.
+        private readonly Queue<NpcAgent> _pathQueue = new();
+        private readonly HashSet<NpcAgent> _pathQueued = new();
+        private readonly List<NpcAgent> _sentAway = new();
+        private NpcNavMeshSampler _sampler;
+        private NpcZoneBook _zones;
+        private NpcCrowd _crowd;
+        private NpcGroupCoordinator _groups; // null without group settings
+        private NetworkManager _networkManager; // null offline (test scene started without Boot)
+        // Online game started on the host: when the server stops, the loop stops with it.
         private bool _isOnlineSession;
-        // PNJ déjà signalés hors NavMesh : un avertissement chacun, pas un par frame.
-        private readonly HashSet<NpcAgent> _offNavMeshWarned = new();
-        private int _groupSearchFrame;
-        private const int GroupSearchInterval = 4;
+        private MatchManager _match;
+        // Game time read once per frame (Now): every zone timer of the frame uses the same value.
+        private double _frameTime;
 
         private bool IsOnline => _networkManager != null && _networkManager.IsServerStarted;
 
+        // Disabled on a pure client (Start): only the host and the offline test scene drive the NPCs.
+        private bool CanCommandNpcs => enabled && _sampler != null && _sampler.HasNavMesh;
+
+        private int PlayerCount => _match != null && _match.IsServerInitialized ? _match.CountActivePlayers() : 1;
+
         private void Start()
         {
-            // Instances d'abord : InstanceFinder écrit un message dans la console quand il n'en trouve aucun (scène de test).
+            // Instances first: InstanceFinder logs a message when it finds none (test scene).
             _networkManager = NetworkManager.Instances.Count > 0 ? InstanceFinder.NetworkManager : null;
             if (_networkManager != null && _networkManager.IsClientStarted && !_networkManager.IsServerStarted)
             {
@@ -69,129 +65,98 @@ namespace Anachronism.Npc
             }
 
             _isOnlineSession = IsOnline;
-            _path = new NavMeshPath();
-            _checkPath = new NavMeshPath();
-            BuildTriangleData();
-            SpawnAll();
+            _sampler = new NpcNavMeshSampler(_maxAttempts);
+            _zones = new NpcZoneBook(_groupSettings, _sampler);
+            var spawner = new NpcSpawner(_profile, _crowdSettings, _npcParent, _sampler, gameObject.scene, _networkManager);
+            _crowd = new NpcCrowd(spawner, _crowdSettings, this);
+            _crowd.Removed += OnNpcRemoved;
+            if (_groupSettings != null)
+                _groups = new NpcGroupCoordinator(_groupSettings, _zones, _sampler, SendAway);
+            else
+                Debug.LogWarning("NpcDestinationManager: no NpcGroupSettings assigned, NPCs will not group up.", this);
 
-            if (_groupSettings == null)
-                Debug.LogWarning("NpcDestinationManager : aucun NpcGroupSettings assigné, les PNJ ne se regroupent pas.", this);
+            CollectZones();
+            if (_sampler.HasNavMesh)
+                _crowd.Fill(PlayerCount);
+            else
+                Debug.LogWarning("NpcDestinationManager: no NavMesh in the scene, no NPC spawned.", this);
         }
 
-        public void BuildTriangleData()
+        private void OnDestroy()
         {
-            _triangulation = NavMesh.CalculateTriangulation();
-            int count = _triangulation.indices.Length / 3;
-            _cumulativeAreas = new float[count];
-            _totalArea = 0f;
-
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 a = _triangulation.vertices[_triangulation.indices[i * 3]];
-                Vector3 b = _triangulation.vertices[_triangulation.indices[i * 3 + 1]];
-                Vector3 c = _triangulation.vertices[_triangulation.indices[i * 3 + 2]];
-                _totalArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
-                _cumulativeAreas[i] = _totalArea;
-            }
+            if (_match != null)
+                _match.PhaseChanged -= OnPhaseChanged;
+            if (_crowd != null)
+                _crowd.Removed -= OnNpcRemoved;
         }
 
-        // ---------- Spawn ----------
-
-        private void SpawnAll()
+        private void CollectZones()
         {
-            if (_totalArea <= 0f)
-            {
-                Debug.LogWarning("NpcDestinationManager : aucun NavMesh dans la scène, aucun PNJ créé.", this);
+            _zones.Collect(gameObject.scene);
+            if (!_zones.HasZones && _groupSettings != null)
+                Debug.LogWarning($"NpcDestinationManager: no NpcInterestZone in {gameObject.scene.name}, NPCs will neither group up nor visit zones.", this);
+        }
+
+        // Game time in seconds: server ticks online (network rule 6), Unity time offline (test scene without Boot, no TimeManager running).
+        private double Now() => IsOnline ? _networkManager.TimeManager.TicksToTime(_networkManager.TimeManager.Tick) : Time.timeAsDouble;
+
+        // ---------- Rounds ----------
+
+        // MatchManager is a network object: it may spawn after this manager starts.
+        private void TrySubscribeToMatch()
+        {
+            if (_match != null || MatchManager.Instance == null)
                 return;
-            }
 
-            foreach (SpawnEntry entry in _spawnEntries)
-                for (int i = 0; i < entry.Count; i++)
-                    SpawnOne(entry.Profile);
+            _match = MatchManager.Instance;
+            _match.PhaseChanged += OnPhaseChanged;
+            // Subscribed after the switch to Scouting: that event was missed.
+            if (_match.Phase == GamePhase.Scouting)
+                OnPhaseChanged(GamePhase.Scouting);
         }
 
-        public NpcAgent SpawnOne(NpcProfile profile)
+        private void OnPhaseChanged(GamePhase phase)
         {
-            if (profile == null || profile.Prefab == null) return null;
-            if (profile.PlayerMovement == null)
-            {
-                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de PlayerControllerSettings, PNJ non créé.", profile);
-                return null;
-            }
-            if (profile.DefaultBehaviour == null || profile.VisualCount == 0)
-            {
-                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de comportement ou pas de visuel, PNJ non créé.", profile);
-                return null;
-            }
+            if (phase != GamePhase.Scouting || !CanCommandNpcs)
+                return;
 
-            Vector3 position = RandomPointOnNavMesh();
-            Quaternion rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-            // En ligne, pas de parent : FishNet ne synchronise pas un parent qui n'est pas un objet réseau.
-            // Le profil pointe le NpcAgent de l'enfant « Controller » : on instancie tout le prefab (sa racine).
-            GameObject prefabRoot = profile.Prefab.transform.root.gameObject;
-            NpcAgent npc = IsOnline
-                ? Instantiate(prefabRoot, position, rotation).GetComponentInChildren<NpcAgent>()
-                : InstantiateOffline(prefabRoot, position, rotation);
-            // Désactivé dans le prefab : un client ne doit jamais déplacer un PNJ lui-même.
-            npc.Agent.enabled = true;
-            npc.Agent.Warp(position);
-            npc.Init(profile);
-
-            if (IsOnline)
-            {
-                NetworkNpc networkNpc = npc.Body.GetComponentInChildren<NetworkNpc>();
-                if (networkNpc != null)
-                    networkNpc.SetSpawnProfile(profile);
-                _networkManager.ServerManager.Spawn(npc.Body.gameObject, null, gameObject.scene);
-            }
-
-            _npcs.Add(npc);
-            return npc;
+            // Zones not found when the map loaded: the map scene may finish loading after this manager.
+            if (!_zones.HasZones)
+                CollectZones();
+            _crowd.Adjust(PlayerCount);
         }
 
-        // Hors ligne (scène de test lancée sans Boot) : FishNet signale en erreur puis désactive tout NetworkObject
-        // qui n'est pas spawné. On instancie sous un parent inactif (aucun Awake ne tourne) et on retire les composants
-        // réseau avant d'activer le PNJ.
-        private NpcAgent InstantiateOffline(GameObject prefabRoot, Vector3 position, Quaternion rotation)
+        private void OnNpcRemoved(NpcAgent npc)
         {
-            GameObject holder = new GameObject("NpcOfflineSpawn");
-            holder.SetActive(false);
-
-            GameObject instance = Instantiate(prefabRoot, position, rotation, holder.transform);
-            foreach (NetworkBehaviour networkBehaviour in instance.GetComponentsInChildren<NetworkBehaviour>(true))
-                DestroyImmediate(networkBehaviour);
-            if (instance.TryGetComponent(out NetworkObject networkObject))
-                DestroyImmediate(networkObject);
-
-            instance.transform.SetParent(_npcParent, true);
-            Destroy(holder);
-            return instance.GetComponentInChildren<NpcAgent>();
+            if (_groups != null && npc.Group != null)
+                _groups.Dissolve(npc.Group);
+            _zones.Release(npc);
+            _pathQueued.Remove(npc);
         }
 
-        /// <summary>Réglages de l'hôte : retire tous les PNJ et en refait apparaître de nouveaux (positions, skins).</summary>
+        // ---------- Host tools ----------
+
+        /// <summary>Host settings: removes every NPC and spawns new ones (positions, skins).</summary>
         public void RespawnAll()
         {
-            if (!CanCommandNpcs())
+            if (!CanCommandNpcs)
                 return;
 
-            for (int i = _npcs.Count - 1; i >= 0; i--)
-            {
-                if (_npcs[i] != null)
-                    Despawn(_npcs[i]);
-            }
-
-            _npcs.Clear();
-            _groups.Clear();
-            SpawnAll();
+            _crowd.Clear();
+            _zones.Reset();
+            _groups?.Clear();
+            _pathQueue.Clear();
+            _pathQueued.Clear();
+            _crowd.Fill(PlayerCount);
         }
 
-        /// <summary>Réglages de l'hôte : chaque PNJ reçoit un nouveau skin au hasard, sans changer de comportement.</summary>
+        /// <summary>Host settings: each NPC gets a new random skin, without changing behaviour.</summary>
         public void RerollSkins()
         {
             if (!IsOnline)
                 return;
 
-            foreach (NpcAgent npc in _npcs)
+            foreach (NpcAgent npc in _crowd.Npcs)
             {
                 NetworkNpc networkNpc = npc != null ? npc.Body.GetComponentInChildren<NetworkNpc>() : null;
                 if (networkNpc != null)
@@ -199,409 +164,144 @@ namespace Anachronism.Npc
             }
         }
 
-        /// <summary>Point au hasard sur le NavMesh, tiré comme les PNJ (sert aussi à faire apparaître les joueurs).</summary>
+        /// <summary>Random point on the NavMesh, picked like the NPCs (also used to spawn players).</summary>
         public bool TryGetRandomPoint(out Vector3 point)
         {
-            if (_totalArea <= 0f)
-            {
-                point = default;
-                return false;
-            }
-
-            point = RandomPointOnNavMesh();
-            return true;
+            bool hasNavMesh = _sampler != null && _sampler.HasNavMesh;
+            point = hasNavMesh ? _sampler.RandomPoint() : default;
+            return hasNavMesh;
         }
 
-        // Désactivé chez un client pur (Start) : seuls l'hôte et la scène de test hors ligne pilotent les PNJ.
-        private bool CanCommandNpcs() => enabled && _totalArea > 0f;
-
-        public void Despawn(NpcAgent npc)
-        {
-            _npcs.Remove(npc);
-            _offNavMeshWarned.Remove(npc);
-            if (IsOnline)
-                _networkManager.ServerManager.Despawn(npc.Body.gameObject);
-            else
-                Destroy(npc.Body.gameObject);
-        }
-
-        // ---------- Boucle ----------
+        // ---------- Loop ----------
 
         private void Update()
         {
-            // Fin de partie : l'hôte s'arrête, puis la map et son NavMesh se déchargent alors que les PNJ existent encore.
-            // Plus d'ordres à donner : sans cet arrêt, SetDestination et remainingDistance écrivaient une erreur
-            // par PNJ et par frame.
+            // End of game: the host stops, then the map and its NavMesh unload while the NPCs still exist.
+            // No more orders to give: without this stop, SetDestination and remainingDistance logged an error
+            // per NPC per frame.
             if (_isOnlineSession && !_networkManager.IsServerStarted)
             {
                 enabled = false;
                 return;
             }
 
+            TrySubscribeToMatch();
             float dt = Time.deltaTime;
+            _frameTime = Now();
+            TickNpcs(dt);
+            ServePathRequests();
+            _groups?.Update(_crowd.Npcs, dt, _frameTime);
+            UpdateZones();
+        }
 
-            for (int i = 0; i < _npcs.Count; i++)
+        private void TickNpcs(float dt)
+        {
+            IReadOnlyList<NpcAgent> npcs = _crowd.Npcs;
+            for (int i = 0; i < npcs.Count; i++)
             {
-                NpcAgent npc = _npcs[i];
-                // Détruit sans passer par Despawn (arrêt du serveur, déchargement de la map).
+                NpcAgent npc = npcs[i];
+                // Destroyed without going through a despawn (server stop, map unload).
                 if (npc == null)
                 {
-                    _offNavMeshWarned.Remove(npc);
-                    _npcs.RemoveAt(i--);
+                    _crowd.ForgetDestroyedAt(i--);
                     continue;
                 }
 
-                // PNJ sorti du NavMesh en pleine partie : il ne peut recevoir aucun ordre (Tick en donne aussi), il
-                // attend d'y revenir. Signalé une fois pour ne pas rester figé sans explication.
+                // NPC off the NavMesh mid-game: it cannot receive any order (Tick gives some too), it waits
+                // to get back on it. Reported once so it does not freeze without explanation.
+                bool wasOnNavMesh = npc.IsOnNavMesh;
                 if (!npc.RefreshNavMeshState())
                 {
-                    if (_offNavMeshWarned.Add(npc))
-                        Debug.LogWarning($"[NpcDestinationManager] {npc.Body.name} hors du NavMesh : immobile jusqu'à son retour dessus.", npc.Body);
+                    if (wasOnNavMesh)
+                        Debug.LogWarning($"[NpcDestinationManager] {npc.Body.name} off the NavMesh: idle until it gets back on it.", npc.Body);
                     continue;
                 }
 
-                _offNavMeshWarned.Remove(npc);
+                bool wasHolding = npc.IsHolding;
                 npc.Tick(dt);
+                // Arrived at a zone whose spot was released on the way: nobody would ever end its stay.
+                if (!wasHolding && npc.IsHolding && !_zones.TryStand(npc, _frameTime))
+                    npc.ReleaseHold();
+
+                if ((npc.NeedsDestination || npc.NeedsNextWaypoint) && _pathQueued.Add(npc))
+                    _pathQueue.Enqueue(npc);
+            }
+        }
+
+        private void ServePathRequests()
+        {
+            int served = 0;
+            while (served < PathRequestsPerFrame && _pathQueue.Count > 0)
+            {
+                NpcAgent npc = _pathQueue.Dequeue();
+                // Removed while queued, or off the NavMesh: asked again once it can move.
+                if (!_pathQueued.Remove(npc) || npc == null || !npc.IsOnNavMesh)
+                    continue;
 
                 if (npc.NeedsDestination)
                     AssignNewDestination(npc);
                 else if (npc.NeedsNextWaypoint)
                     AssignNextWaypoint(npc);
-            }
-
-            UpdateGroups();
-        }
-
-        private void UpdateGroups()
-        {
-            if (_groupSettings == null)
-                return;
-
-            UpdateFormations();
-
-            if (++_groupSearchFrame >= GroupSearchInterval)
-            {
-                _groupSearchFrame = 0;
-                FindNewGroups();
-            }
-        }
-
-        private void UpdateFormations()
-        {
-            float catchUpSqr = _groupSettings.CatchUpDistance * _groupSettings.CatchUpDistance;
-            for (int g = _groups.Count - 1; g >= 0; g--)
-            {
-                NpcGroup group = _groups[g];
-                if (!group.IsValid)
-                {
-                    Dissolve(group);
+                else
                     continue;
-                }
-
-                // Chef hors NavMesh : il ne mènera plus le groupe, chacun repart seul.
-                if (!group.Leader.IsOnNavMesh)
-                {
-                    Dissolve(group);
-                    continue;
-                }
-
-                if (group.Leader.IsLeaderAtGroupPoint)
-                {
-                    Arrive(group);
-                    continue;
-                }
-
-                for (int i = 1; i < group.Count; i++)
-                {
-                    NpcAgent follower = group.Members[i];
-                    if (!follower.IsOnNavMesh)
-                        continue;
-
-                    Vector3 slot = GetSlotPosition(group, i);
-                    Vector3 offset = slot - follower.Body.position;
-                    offset.y = 0f;
-                    follower.FollowSlot(slot, offset.sqrMagnitude > catchUpSqr);
-                }
+                served++;
             }
         }
 
-        private void FindNewGroups()
+        private void UpdateZones()
         {
-            float awarenessSqr = _groupSettings.AwarenessRadius * _groupSettings.AwarenessRadius;
-            float zoneOverlap = _groupSettings.DestinationZoneRadius * 2f;
-            float zoneOverlapSqr = zoneOverlap * zoneOverlap;
-
-            for (int i = 0; i < _npcs.Count; i++)
-            {
-                NpcAgent first = _npcs[i];
-                if (!first.CanFormGroup && !first.IsInGroup)
-                    continue;
-
-                for (int j = i + 1; j < _npcs.Count; j++)
-                {
-                    NpcAgent second = _npcs[j];
-                    if (!first.CanFormGroup && !second.CanFormGroup)
-                        continue;
-                    if ((first.Body.position - second.Body.position).sqrMagnitude > awarenessSqr)
-                        continue;
-
-                    if (first.CanFormGroup && second.CanFormGroup)
-                    {
-                        if ((first.Destination - second.Destination).sqrMagnitude <= zoneOverlapSqr)
-                            TryCreateGroup(first, second);
-                    }
-                    else if (first.CanFormGroup && second.IsInGroup)
-                        TryJoinGroup(first, second.Group, zoneOverlapSqr);
-                    else if (second.CanFormGroup && first.IsInGroup)
-                        TryJoinGroup(second, first.Group, zoneOverlapSqr);
-                }
-            }
+            _zones.Update(_frameTime, _sentAway);
+            foreach (NpcAgent npc in _sentAway)
+                SendAway(npc);
+            _sentAway.Clear();
         }
 
-        private void TryCreateGroup(NpcAgent first, NpcAgent second)
+        // ---------- Destinations ----------
+
+        // An NPC that lost its spot (latecomer, or replaced by a group member) goes elsewhere.
+        private void SendAway(NpcAgent npc)
         {
-            if (!RollJoin(first, second))
-                return;
-
-            NpcAgent leader = UnityEngine.Random.value < 0.5f ? first : second;
-            NpcAgent follower = leader == first ? second : first;
-            Vector3 commonPoint = GetCommonPoint(leader, (first.Destination + second.Destination) * 0.5f);
-
-            NpcGroup group = new NpcGroup(leader, commonPoint, UnityEngine.Random.value < _groupSettings.DiscussChance);
-            group.Add(follower);
-            leader.LeadGroup(group);
-            follower.FollowGroup(group);
-            _groups.Add(group);
-        }
-
-        private void TryJoinGroup(NpcAgent npc, NpcGroup group, float zoneOverlapSqr)
-        {
-            if (group == null || !group.IsValid || group.Count >= _groupSettings.MaxGroupSize)
-                return;
-            if ((npc.Destination - group.CommonPoint).sqrMagnitude > zoneOverlapSqr)
-                return;
-            if (!RollJoin(npc, null))
-                return;
-
-            group.Add(npc);
-            npc.FollowGroup(group);
-        }
-
-        private bool RollJoin(NpcAgent first, NpcAgent second)
-        {
-            if (UnityEngine.Random.value < _groupSettings.JoinChance)
-                return true;
-
-            first.DelayNextGroupAttempt(_groupSettings.RetryDelay);
-            if (second != null)
-                second.DelayNextGroupAttempt(_groupSettings.RetryDelay);
-            return false;
-        }
-
-        private Vector3 GetCommonPoint(NpcAgent leader, Vector3 midpoint)
-        {
-            if (NavMesh.SamplePosition(midpoint, out NavMeshHit hit, DestinationSampleRadius, NavMesh.AllAreas)
-                && leader.Agent.CalculatePath(hit.position, _path) && _path.status == NavMeshPathStatus.PathComplete)
-                return hit.position;
-
-            return leader.Destination;
-        }
-
-        private Vector3 GetSlotPosition(NpcGroup group, int slotIndex)
-        {
-            Transform leader = group.Leader.Body;
-            int rank = (slotIndex + 1) / 2;
-            float side = slotIndex % 2 == 1 ? 1f : -1f;
-            Vector3 right = leader.right;
-            right.y = 0f;
-
-            Vector3 slot = leader.position + right.normalized * (side * rank * _groupSettings.FormationSpacing);
-            return NavMesh.SamplePosition(slot, out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas) ? hit.position : leader.position;
-        }
-
-        private void Arrive(NpcGroup group)
-        {
-            _groups.Remove(group);
-
-            if (!group.WillDiscuss)
-            {
-                for (int i = group.Count - 1; i >= 0; i--)
-                    group.Members[i].ContinueAlone();
-                return;
-            }
-
-            Vector3 centre = group.CommonPoint;
-            float radius = _groupSettings.FormationSpacing * 0.5f * Mathf.Max(1, group.Count - 1);
-            float startAngle = UnityEngine.Random.Range(0f, 360f);
-            float duration = UnityEngine.Random.Range(_groupSettings.DiscussDurationRange.x, _groupSettings.DiscussDurationRange.y);
-
-            for (int i = group.Count - 1; i >= 0; i--)
-            {
-                float angle = startAngle + i * 360f / group.Count;
-                Vector3 spot = centre + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
-                if (NavMesh.SamplePosition(spot, out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas))
-                    spot = hit.position;
-
-                group.Members[i].StartDiscussion(spot, centre, duration);
-            }
-        }
-
-        private void Dissolve(NpcGroup group)
-        {
-            _groups.Remove(group);
-            for (int i = group.Count - 1; i >= 0; i--)
-            {
-                if (group.Members[i] != null)
-                    group.Members[i].ContinueAlone();
-            }
+            if (npc.IsHolding)
+                npc.ReleaseHold();
+            else
+                AssignNewDestination(npc);
         }
 
         private void AssignNewDestination(NpcAgent npc)
         {
-            if (TryGetDestination(npc, out Vector3 destination))
+            _zones.Release(npc);
+
+            if (_groupSettings != null && Random.value < npc.Behaviour.Curiosity && TryVisitZone(npc))
+                return;
+
+            if (!_sampler.TryGetDestination(npc, out Vector3 destination))
             {
-                bool isFinal = GetNextWaypoint(npc, destination, out Vector3 waypoint);
-                npc.BeginWalk(destination, waypoint, isFinal);
+                npc.Wait(RetryDelay);
+                return;
             }
-            else
-                npc.Wait(1f);   // réessaie dans 1 s
+
+            bool isLastLeg = _sampler.GetNextWaypoint(npc, destination, out Vector3 waypoint);
+            npc.BeginWalk(destination, waypoint, isLastLeg);
         }
 
         private void AssignNextWaypoint(NpcAgent npc)
         {
-            bool isFinal = GetNextWaypoint(npc, npc.Destination, out Vector3 waypoint);
-            npc.SetWaypoint(waypoint, isFinal);
+            bool isLastLeg = _sampler.GetNextWaypoint(npc, npc.Destination, out Vector3 waypoint);
+            npc.SetWaypoint(waypoint, isLastLeg);
         }
 
-        private bool GetNextWaypoint(NpcAgent npc, Vector3 destination, out Vector3 waypoint)
+        // Standing at a table with others is a group, like walking together: same rules (personality allows it, Join Chance).
+        private bool TryVisitZone(NpcAgent npc)
         {
-            waypoint = destination;
-            if (!npc.Agent.CalculatePath(destination, _path) || _path.status != NavMeshPathStatus.PathComplete)
-                return true;
-
-            int cornerCount = _path.GetCornersNonAlloc(_corners);
-            float remaining = PathLength(_corners, cornerCount);
-            NpcBehaviour behaviour = npc.Behaviour;
-            if (remaining <= behaviour.WaypointSpacingRange.y)
-                return true;
-
-            Vector3 origin = npc.Body.position;
-            Vector3 onPath = destination;
-            for (int i = 0; i < _maxAttempts; i++)
-            {
-                float spacing = UnityEngine.Random.Range(behaviour.WaypointSpacingRange.x, behaviour.WaypointSpacingRange.y);
-                onPath = PointAlongPath(_corners, cornerCount, spacing);
-                float angle = UnityEngine.Random.Range(-behaviour.WaypointMaxAngle, behaviour.WaypointMaxAngle);
-                Vector3 candidate = origin + Quaternion.Euler(0f, angle, 0f) * (onPath - origin);
-
-                if (TryGetProgressingWaypoint(origin, candidate, destination, remaining - spacing * MinProgressRatio, out waypoint))
-                    return false;
-            }
-
-            waypoint = onPath;
-            return false;
-        }
-
-        private bool TryGetProgressingWaypoint(Vector3 origin, Vector3 candidate, Vector3 destination, float maxRemaining, out Vector3 waypoint)
-        {
-            waypoint = default;
-            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas))
+            bool mayJoinOthers = npc.Behaviour.AllowsWalkingGroups && Random.value < _groupSettings.JoinChance;
+            NpcInterestZone zone = _zones.PickZone(1, mayJoinOthers, false);
+            if (zone == null || !_zones.TryClaim(npc, zone, _frameTime))
                 return false;
 
-            float directDistance = Vector3.Distance(origin, hit.position);
-            if (!TryGetPathLength(origin, hit.position, out float lengthToWaypoint) || lengthToWaypoint > directDistance * MaxDetourRatio + 0.5f)
-                return false;
-            if (!TryGetPathLength(hit.position, destination, out float lengthAfter) || lengthAfter > maxRemaining)
-                return false;
-
-            waypoint = hit.position;
+            _zones.TryGetClaim(npc, out _, out Vector3 spot);
+            bool isLastLeg = _sampler.GetNextWaypoint(npc, spot, out Vector3 waypoint);
+            npc.BeginWalkToSpot(spot, waypoint, isLastLeg, zone.Center);
             return true;
-        }
-
-        private bool TryGetPathLength(Vector3 from, Vector3 to, out float length)
-        {
-            length = 0f;
-            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _checkPath) || _checkPath.status != NavMeshPathStatus.PathComplete)
-                return false;
-
-            length = PathLength(_checkCorners, _checkPath.GetCornersNonAlloc(_checkCorners));
-            return true;
-        }
-
-        private static float PathLength(Vector3[] corners, int count)
-        {
-            float length = 0f;
-            for (int i = 1; i < count; i++)
-                length += Vector3.Distance(corners[i - 1], corners[i]);
-            return length;
-        }
-
-        private static Vector3 PointAlongPath(Vector3[] corners, int count, float distance)
-        {
-            for (int i = 1; i < count; i++)
-            {
-                float segment = Vector3.Distance(corners[i - 1], corners[i]);
-                if (distance <= segment)
-                    return Vector3.Lerp(corners[i - 1], corners[i], segment > 0f ? distance / segment : 0f);
-                distance -= segment;
-            }
-
-            return corners[count - 1];
-        }
-
-        private bool TryGetDestination(NpcAgent npc, out Vector3 result)
-        {
-            Vector2 range = npc.Behaviour.WalkDistanceRange;
-            Vector3 origin = npc.Body.position;
-            Vector3 farthest = default;
-            float farthestDistance = 0f;
-
-            for (int i = 0; i < _maxAttempts; i++)
-            {
-                Vector2 direction = UnityEngine.Random.insideUnitCircle.normalized;
-                if (direction == Vector2.zero) continue;
-
-                float distance = UnityEngine.Random.Range(range.x, range.y);
-                Vector3 candidate = origin + new Vector3(direction.x, 0f, direction.y) * distance;
-
-                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, DestinationSampleRadius, NavMesh.AllAreas)) continue;
-                if (!npc.Agent.CalculatePath(hit.position, _path) || _path.status != NavMeshPathStatus.PathComplete) continue;
-
-                float reached = Vector3.Distance(origin, hit.position);
-                if (reached >= range.x)
-                {
-                    result = hit.position;
-                    return true;
-                }
-
-                if (reached > farthestDistance)
-                {
-                    farthestDistance = reached;
-                    farthest = hit.position;
-                }
-            }
-
-            result = farthest;
-            return farthestDistance >= npc.Behaviour.WaypointSpacingRange.x;
-        }
-
-        private Vector3 RandomPointOnNavMesh()
-        {
-            float r = UnityEngine.Random.value * _totalArea;
-            int lo = 0, hi = _cumulativeAreas.Length - 1;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (_cumulativeAreas[mid] < r) lo = mid + 1; else hi = mid;
-            }
-
-            Vector3 a = _triangulation.vertices[_triangulation.indices[lo * 3]];
-            Vector3 b = _triangulation.vertices[_triangulation.indices[lo * 3 + 1]];
-            Vector3 c = _triangulation.vertices[_triangulation.indices[lo * 3 + 2]];
-
-            float u = UnityEngine.Random.value, v = UnityEngine.Random.value;
-            if (u + v > 1f) { u = 1f - u; v = 1f - v; }
-            return a + u * (b - a) + v * (c - a);
         }
     }
 }

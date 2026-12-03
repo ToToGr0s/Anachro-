@@ -1,85 +1,86 @@
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 
 namespace Anachronism.Npc
 {
-    // Sur l'enfant « Controller » du PNJ : il pilote le NavMeshAgent de la racine et le skin de l'enfant « Model ».
+    // On the NPC's "Controller" child: drives the root NavMeshAgent and the skin of the "Model" child.
+    // Trip states: Idle (waits for a destination) → Reacting (short delay before leaving) → Walking, then on arrival
+    // Pausing (personality's pause) or Holding (at an interest zone spot until the manager releases it) → Idle.
+    // NpcLocomotion shapes how it walks; NpcDestinationManager decides where.
     public class NpcAgent : MonoBehaviour
     {
-        private enum State { Idle, Reacting, Walking, Pausing }
+        private enum State { Idle, Reacting, Walking, Pausing, Holding }
 
-        private const float StuckSpeedRatio = 0.2f;
         private const float SlotRefreshDistance = 0.3f;
 
+        private State _state = State.Idle;
+        private float _timer;
+        private bool _pausesOnArrival;
+        private bool _holdsOnArrival;
+        private bool _needsWaypointNow;
+        private bool _skipNextReaction;
+        private float _groupRetryTimer;
+        private NpcSkin _skin;
+        private NpcLocomotion _locomotion;
+
         public NavMeshAgent Agent { get; private set; }
-        /// <summary>Racine du PNJ : l'objet que le NavMeshAgent déplace et que le réseau synchronise.</summary>
+        /// <summary>NPC root: the object the NavMeshAgent moves and the network syncs.</summary>
         public Transform Body => Agent.transform;
         public NpcProfile Profile { get; private set; }
         public NpcBehaviour Behaviour { get; private set; }
         public int VisualIndex { get; private set; }
-        public float BaseSpeed => _baseSpeed;
+        public float BaseSpeed { get; private set; }
         /// <summary>
-        /// Agent sur le NavMesh à la dernière boucle du manager. Hors NavMesh, l'agent ne peut recevoir aucun ordre.
-        /// Mis en cache une fois par frame : isOnNavMesh est un appel natif, lu aussi dans la recherche de groupes (n²).
+        /// Agent on the NavMesh at the manager's last loop. Off the NavMesh, the agent cannot receive any order.
+        /// Cached once per frame: isOnNavMesh is a native call, also read by the group search.
         /// </summary>
-        public bool IsOnNavMesh { get; private set; }
-
-        internal bool RefreshNavMeshState() => IsOnNavMesh = Agent != null && Agent.isOnNavMesh;
-        public bool NeedsDestination => _state == State.Idle;
-        public bool NeedsNextWaypoint => _state == State.Walking && !_isFinalWaypoint && !IsFollower
-                                         && (_needsWaypointNow || (!Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance));
-        public Vector3 Destination => _destination;
+        public bool IsOnNavMesh { get; private set; } = true;
+        public Vector3 Destination { get; private set; }
         public bool IsWalking => _state == State.Walking;
         public bool IsInGroup => Group != null;
-        // Hors NavMesh : FindNewGroups parcourt tous les PNJ, même ceux que la boucle a sautés.
-        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh;
-        public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && _isFinalWaypoint
-                                            && !Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance;
+        /// <summary>Standing at an interest zone spot until the manager releases it (zone timer).</summary>
+        public bool IsHolding => _state == State.Holding;
+        public bool NeedsDestination => _state == State.Idle;
+        public bool NeedsNextWaypoint => _state == State.Walking && !IsOnLastLeg && !IsFollower
+                                         && (_needsWaypointNow || HasReachedTarget());
+        // Off the NavMesh: the group search goes through every NPC, even those the loop skipped.
+        public bool CanFormGroup => IsWalking && Group == null && _groupRetryTimer <= 0f && IsOnNavMesh && Behaviour.AllowsWalkingGroups;
+        public bool IsLeaderAtGroupPoint => Group != null && Group.Leader == this && IsWalking && IsOnLastLeg && HasReachedTarget();
 
         internal NpcGroup Group { get; private set; }
+        // Time spent too far from its slot in the formation (see NpcGroupCoordinator.UpdateFormations).
+        internal float LagTime { get; set; }
+
+        // Current trip, also drawn by NpcAgentGizmos.
+        internal bool IsTravelling => _state == State.Walking || _state == State.Reacting;
+        internal Vector3 CurrentTarget { get; private set; }
+        internal bool IsOnLastLeg { get; private set; }
+        internal Vector3 FaceTarget { get; private set; }
+
         private bool IsFollower => Group != null && Group.Leader != this;
-
-        private bool _hasFaceTarget;
-        private Vector3 _faceTarget;
-        private float _pauseOverride;
-        private float _groupRetryTimer;
-        private bool _needsWaypointNow;
-        private float _stuckTimer;
-
-        private State _state = State.Idle;
-        private float _timer;
-        private Vector3 _pendingTarget;
-        private Vector3 _destination;
-        private bool _isFinalWaypoint;
-        private bool _willPauseAtDestination;
-        private bool _skipNextReaction;
-
-        private bool _isSprinting;
-        private float _burstTimer;
-
-        private float _seed;
-        private float _noiseTime;
-
-        private float _baseSpeed;
-        private NpcSkin _skin;
 
         private void Awake()
         {
             Agent = GetComponentInParent<NavMeshAgent>();
             _skin = Agent.GetComponentInChildren<NpcSkin>(true);
-            _seed = Random.value * 1000f;
+            _locomotion = new NpcLocomotion(Agent);
         }
 
-        // Hors ligne ou côté serveur : IA complète + visuel.
+        private void OnDestroy()
+        {
+            LeaveGroup();
+        }
+
+        // ---------- Setup ----------
+
+        // Offline or server side: full AI + visual.
         public void Init(NpcProfile profile)
         {
             InitVisual(profile, profile.WalkSpeed);
             SetVisual(profile.RandomVisualIndex());
-            Behaviour = profile.DefaultBehaviour;
+            Behaviour = profile.RandomBehaviour();
+            _locomotion.Setup(profile, Behaviour);
 
             Agent.speed = profile.WalkSpeed;
             Agent.acceleration = profile.Acceleration;
@@ -91,13 +92,13 @@ namespace Anachronism.Npc
             Agent.updateRotation = false;
         }
 
-        // Client en ligne : pas d'IA (le serveur déplace le PNJ), seulement le modèle et l'Animator.
-        // La vitesse de base sert à l'échelle de l'Animator, elle doit être celle envoyée par le serveur.
-        // Le visuel arrive ensuite avec l'index synchronisé (SetVisual).
+        // Online client: no AI (the server moves the NPC), only the model and the Animator.
+        // The base speed scales the Animator, it must be the one sent by the server.
+        // The visual then comes with the synced index (SetVisual).
         public void InitVisual(NpcProfile profile, float baseSpeed)
         {
             Profile = profile;
-            _baseSpeed = baseSpeed;
+            BaseSpeed = baseSpeed;
         }
 
         public void SetVisual(int index)
@@ -107,131 +108,112 @@ namespace Anachronism.Npc
                 return;
 
             VisualIndex = index;
-            _skin.Apply(visual, _baseSpeed, Profile.SprintSpeedMultiplier);
+            _skin.Apply(visual, BaseSpeed, Profile.SprintSpeedMultiplier);
         }
 
-        public void SetBehaviour(NpcBehaviour behaviour)
+        // Driven by horizontal speed only (network rule 5): a client measures it on the synced transform.
+        public void UpdateAnimator(float horizontalSpeed, float dt)
         {
-            if (behaviour != null && Profile.HasBehaviour(behaviour))
-                Behaviour = behaviour;
+            _skin.SetSpeed(horizontalSpeed, dt);
         }
 
-        public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isFinalWaypoint)
+        internal bool RefreshNavMeshState() => IsOnNavMesh = Agent != null && Agent.isOnNavMesh;
+
+        // ---------- Orders from the manager ----------
+
+        public void BeginWalk(Vector3 destination, Vector3 firstWaypoint, bool isLastLeg) =>
+            StartTrip(destination, firstWaypoint, isLastLeg, false, default);
+
+        /// <summary>Walks to an interest zone spot, then stands there facing <paramref name="faceTarget"/> until <see cref="ReleaseHold"/>.</summary>
+        public void BeginWalkToSpot(Vector3 spot, Vector3 firstWaypoint, bool isLastLeg, Vector3 faceTarget) =>
+            StartTrip(spot, firstWaypoint, isLastLeg, true, faceTarget);
+
+        public void SetWaypoint(Vector3 waypoint, bool isLastLeg)
         {
-            _destination = destination;
-            _pendingTarget = firstWaypoint;
-            _isFinalWaypoint = isFinalWaypoint;
-            _willPauseAtDestination = Random.value < Behaviour.PauseChance;
-
-            // Tout le trajet en sprint ?
-            _isSprinting = Random.value < Behaviour.SprintChance;
-            _stuckTimer = 0f;
-            _burstTimer = -1f;
-            _hasFaceTarget = false;
-            _pauseOverride = 0f;
-
-            if (_skipNextReaction)
-            {
-                _skipNextReaction = false;
-                ApplyWaypoint();
-                _state = State.Walking;
-                return;
-            }
-
-            _timer = Random.Range(Behaviour.ReactionDelayRange.x, Behaviour.ReactionDelayRange.y);
-            Agent.isStopped = true;
-            _state = State.Reacting;
-        }
-
-        public void SetWaypoint(Vector3 waypoint, bool isFinalWaypoint)
-        {
-            _pendingTarget = waypoint;
-            _isFinalWaypoint = isFinalWaypoint;
+            CurrentTarget = waypoint;
+            IsOnLastLeg = isLastLeg;
             _needsWaypointNow = false;
-            ApplyWaypoint();
-        }
-
-        public void DelayNextGroupAttempt(float seconds) => _groupRetryTimer = seconds;
-
-        internal void LeadGroup(NpcGroup group)
-        {
-            Group = group;
-            _destination = group.CommonPoint;
-            _willPauseAtDestination = false;
-            _isSprinting = false;
-            _isFinalWaypoint = false;
-            _needsWaypointNow = true;
-        }
-
-        internal void FollowGroup(NpcGroup group)
-        {
-            Group = group;
-            _destination = group.CommonPoint;
-            _isFinalWaypoint = false;
-            _needsWaypointNow = false;
-        }
-
-        internal void FollowSlot(Vector3 slot, bool isSprinting)
-        {
-            _isSprinting = isSprinting;
-            if (Agent.hasPath && (slot - _pendingTarget).sqrMagnitude < SlotRefreshDistance * SlotRefreshDistance)
-                return;
-
-            _pendingTarget = slot;
-            Agent.autoBraking = false;
-            Agent.SetDestination(slot);
-        }
-
-        internal void ContinueAlone()
-        {
-            Group = null;
-            _skipNextReaction = true;
-            _state = State.Idle;
-        }
-
-        internal void StartDiscussion(Vector3 spot, Vector3 centre, float duration)
-        {
-            Group = null;
-            _destination = spot;
-            _pendingTarget = spot;
-            _isFinalWaypoint = true;
-            _willPauseAtDestination = true;
-            _isSprinting = false;
-            _faceTarget = centre;
-            _hasFaceTarget = true;
-            _pauseOverride = duration;
-            ApplyWaypoint();
-            _state = State.Walking;
-        }
-
-        private void LeaveGroup()
-        {
-            Group?.Remove(this);
-            Group = null;
-        }
-
-        private void OnDestroy()
-        {
-            LeaveGroup();
-        }
-
-        private void ApplyWaypoint()
-        {
-            Agent.autoBraking = _isFinalWaypoint && _willPauseAtDestination;
-            Agent.SetDestination(_pendingTarget);
+            ApplyTarget();
         }
 
         public void Wait(float seconds)
         {
             LeaveGroup();
             _timer = seconds;
-            _isSprinting = false;
+            _locomotion.IsSprinting = false;
             _state = State.Pausing;
         }
 
+        internal void ReleaseHold()
+        {
+            if (IsHolding)
+                _state = State.Idle;
+        }
+
+        public void DelayNextGroupAttempt(float seconds) => _groupRetryTimer = seconds;
+
+        // ---------- Groups ----------
+
+        // The leader walks to the group's point and asks for its first waypoint at once; followers walk to their slot.
+        internal void JoinGroup(NpcGroup group)
+        {
+            Group = group;
+            LagTime = 0f;
+            Destination = group.CommonPoint;
+            IsOnLastLeg = false;
+            _needsWaypointNow = group.Leader == this;
+            if (_needsWaypointNow)
+            {
+                _pausesOnArrival = false;
+                _locomotion.IsSprinting = false;
+            }
+        }
+
+        internal void FollowSlot(Vector3 slot, bool isSprinting)
+        {
+            _locomotion.IsSprinting = isSprinting;
+            if (Agent.hasPath && (slot - CurrentTarget).sqrMagnitude < SlotRefreshDistance * SlotRefreshDistance)
+                return;
+
+            CurrentTarget = slot;
+            Agent.autoBraking = false;
+            Agent.SetDestination(slot);
+        }
+
+        // Lagging member: leaves a group that keeps going without it.
+        internal void DropOutOfGroup()
+        {
+            LeaveGroup();
+            RestartAlone();
+        }
+
+        // The group is over (dissolved, or arrived without a spot for this member).
+        internal void ContinueAlone()
+        {
+            Group = null;
+            RestartAlone();
+        }
+
+        // Group arrived at its interest zone: each member walks to its own spot and stands there.
+        internal void GoToSpot(Vector3 spot, Vector3 centre)
+        {
+            Group = null;
+            Destination = spot;
+            CurrentTarget = spot;
+            IsOnLastLeg = true;
+            _pausesOnArrival = true;
+            _holdsOnArrival = true;
+            FaceTarget = centre;
+            _locomotion.IsSprinting = false;
+            ApplyTarget();
+            _state = State.Walking;
+        }
+
+        // ---------- Loop ----------
+
         public void Tick(float dt)
         {
-            _noiseTime += dt;
+            _locomotion.BeginTick(dt);
             if (_groupRetryTimer > 0f)
                 _groupRetryTimer -= dt;
 
@@ -242,227 +224,112 @@ namespace Anachronism.Npc
                     if (_timer <= 0f)
                     {
                         Agent.isStopped = false;
-                        ApplyWaypoint();
+                        ApplyTarget();
                         _state = State.Walking;
                     }
                     break;
 
                 case State.Walking:
-                    UpdateSprint(dt);
-                    UpdateSpeed(dt);
-                    ApplyWander(dt);
-                    UpdateStuck(dt);
-                    if (_isFinalWaypoint)
-                        UpdateArrival();
+                    _locomotion.UpdateWalking(dt, Group == null);
+                    if (IsOnLastLeg && TryArrive())
+                        break;
+                    // Stuck: gives up the trip (and its group) and picks another one.
+                    if (_locomotion.UpdateStuck(dt))
+                    {
+                        LeaveGroup();
+                        RestartAlone();
+                    }
                     break;
 
                 case State.Pausing:
                     _timer -= dt;
                     if (_timer <= 0f)
-                    {
-                        _hasFaceTarget = false;
                         _state = State.Idle;
-                    }
                     break;
             }
 
-            UpdateRotation(dt);
-
-            Vector3 velocity = Agent.velocity; velocity.y = 0f;
-            UpdateAnimator(velocity.magnitude, dt);
+            _locomotion.Rotate(dt, _state == State.Holding, FaceTarget);
+            UpdateAnimator(_locomotion.Speed, dt);
         }
 
-        private void UpdateStuck(float dt)
+        private void StartTrip(Vector3 destination, Vector3 firstWaypoint, bool isLastLeg, bool holdsOnArrival, Vector3 faceTarget)
         {
-            float minSpeed = Profile.WalkSpeed * StuckSpeedRatio;
-            if (_state != State.Walking || Agent.pathPending || Agent.velocity.sqrMagnitude > minSpeed * minSpeed)
+            Destination = destination;
+            CurrentTarget = firstWaypoint;
+            IsOnLastLeg = isLastLeg;
+            _holdsOnArrival = holdsOnArrival;
+            _pausesOnArrival = holdsOnArrival || Random.value < Behaviour.PauseChance;
+            FaceTarget = faceTarget;
+            _locomotion.StartTrip();
+
+            if (_skipNextReaction)
             {
-                _stuckTimer = 0f;
+                _skipNextReaction = false;
+                ApplyTarget();
+                _state = State.Walking;
                 return;
             }
 
-            _stuckTimer += dt;
-            if (_stuckTimer < Profile.StuckDuration)
-                return;
+            _timer = Random.Range(Behaviour.ReactionDelayRange.x, Behaviour.ReactionDelayRange.y);
+            Agent.isStopped = true;
+            _state = State.Reacting;
+        }
 
-            _stuckTimer = 0f;
-            LeaveGroup();
+        // Last leg of a trip alone (a group arrives through the coordinator). True once the trip is over.
+        private bool TryArrive()
+        {
+            if (Group != null)
+                return false;
+
+            if (!_pausesOnArrival)
+            {
+                if (!HasReachedTarget())
+                    return false;
+                RestartAlone();
+                return true;
+            }
+
+            if (!HasStopped())
+                return false;
+
+            if (_holdsOnArrival)
+            {
+                _locomotion.IsSprinting = false;
+                _state = State.Holding;
+            }
+            else
+                Wait(Random.Range(Behaviour.PauseDurationRange.x, Behaviour.PauseDurationRange.y));
+            return true;
+        }
+
+        // Leaves without the reaction delay: it was already walking.
+        private void RestartAlone()
+        {
             _skipNextReaction = true;
             _state = State.Idle;
         }
 
-        private void UpdateArrival()
+        private void LeaveGroup()
         {
-            if (Group != null)
-                return;
-
-            if (_willPauseAtDestination)
-            {
-                if (HasArrived())
-                {
-                    float pause = _pauseOverride > 0f ? _pauseOverride : Random.Range(Behaviour.PauseDurationRange.x, Behaviour.PauseDurationRange.y);
-                    _pauseOverride = 0f;
-                    Wait(pause);
-                }
-                return;
-            }
-
-            if (!Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance)
-            {
-                LeaveGroup();
-                _skipNextReaction = true;
-                _state = State.Idle;
-            }
+            Group?.Remove(this);
+            Group = null;
         }
 
-        private void UpdateSprint(float dt)
+        private void ApplyTarget()
         {
-            if (Group != null)
-                return;
-
-            if (!_isSprinting)
-            {
-                // Sprint ponctuel en plein trajet
-                if (Random.value < Behaviour.SprintBurstChancePerSecond * dt)
-                {
-                    _isSprinting = true;
-                    _burstTimer = Random.Range(Behaviour.SprintBurstDuration.x, Behaviour.SprintBurstDuration.y);
-                }
-            }
-            else if (_burstTimer > 0f)
-            {
-                _burstTimer -= dt;
-                if (_burstTimer <= 0f) _isSprinting = false;
-            }
+            Agent.autoBraking = IsOnLastLeg && _pausesOnArrival;
+            Agent.SetDestination(CurrentTarget);
         }
 
-        private float Noise(float offset, float frequency)
-        {
-            return Mathf.PerlinNoise(_seed + offset, _noiseTime * frequency) * 2f - 1f;
-        }
+        private bool HasReachedTarget() =>
+            !Agent.pathPending && Agent.remainingDistance <= Behaviour.WaypointReachDistance;
 
-        private void UpdateSpeed(float dt)
-        {
-            float targetSpeed = _isSprinting ? Profile.SprintSpeed : Profile.WalkSpeed;
-            Agent.speed = Mathf.MoveTowards(Agent.speed, targetSpeed, Profile.SpeedChangeRate * dt);
-        }
-
-        private void ApplyWander(float dt)
-        {
-            Vector3 vel = Agent.velocity; vel.y = 0f;
-            float speed = vel.magnitude;
-            if (speed < 0.1f) return;
-
-            // On court plus droit qu'on ne marche
-            float amount = Behaviour.WanderAmount * (_isSprinting ? 0.5f : 1f);
-
-            Vector3 right = Vector3.Cross(Vector3.up, vel / speed);
-            float lateral = Noise(0f, Behaviour.WanderFrequency) * amount * speed;
-            Agent.Move(right * (lateral * dt));
-        }
-
-        private void UpdateRotation(float dt)
-        {
-            if (_state == State.Pausing && _hasFaceTarget)
-            {
-                Vector3 toTarget = _faceTarget - Body.position;
-                toTarget.y = 0f;
-                if (toTarget.sqrMagnitude > 0.01f)
-                    Body.rotation = Quaternion.Slerp(Body.rotation, Quaternion.LookRotation(toTarget), Profile.TurnSmoothing * dt);
-                return;
-            }
-
-            Vector3 v = Agent.velocity; v.y = 0f;
-            if (v.sqrMagnitude < 0.05f) return;
-
-            float yawOffset = Noise(100f, Behaviour.WanderFrequency) * Behaviour.HeadingNoiseDegrees;
-            Quaternion target = Quaternion.Euler(0f, yawOffset, 0f) * Quaternion.LookRotation(v);
-            Body.rotation = Quaternion.Slerp(Body.rotation, target, Profile.TurnSmoothing * dt);
-        }
-
-        // Piloté par la seule vitesse horizontale (règle réseau 5) : un client la mesure sur le transform synchronisé.
-        public void UpdateAnimator(float horizontalSpeed, float dt)
-        {
-            _skin.SetSpeed(horizontalSpeed, dt);
-        }
-
-        private bool HasArrived()
-        {
-            if (Agent.pathPending) return false;
-            return Agent.remainingDistance <= Agent.stoppingDistance
-                   && (!Agent.hasPath || Agent.velocity.sqrMagnitude < 0.01f);
-        }
+        private bool HasStopped() =>
+            !Agent.pathPending && Agent.remainingDistance <= Agent.stoppingDistance
+            && (!Agent.hasPath || Agent.velocity.sqrMagnitude < 0.01f);
 
 #if UNITY_EDITOR
-        private const float GizmoLift = 0.1f;
-        private const float GroupGizmoHeight = 2.3f;
-
-        private void OnDrawGizmos()
-        {
-            if (!Application.isPlaying || Profile == null)
-                return;
-
-            DrawTripGizmos();
-            DrawGroupGizmos();
-        }
-
-        private void DrawTripGizmos()
-        {
-            if (_state != State.Walking && _state != State.Reacting)
-                return;
-
-            Vector3 lift = Vector3.up * GizmoLift;
-
-            Gizmos.color = Color.yellow;
-            Gizmos.DrawLine(Body.position + lift, _pendingTarget + lift);
-            Gizmos.DrawWireSphere(_pendingTarget + lift, 0.25f);
-
-            Gizmos.color = Color.cyan;
-            Gizmos.DrawWireCube(_destination + lift, Vector3.one * 0.6f);
-            if (!_isFinalWaypoint)
-            {
-                Handles.color = Color.cyan;
-                Handles.DrawDottedLine(_pendingTarget + lift, _destination + lift, 4f);
-            }
-        }
-
-        private void DrawGroupGizmos()
-        {
-            Vector3 head = Body.position + Vector3.up * GroupGizmoHeight;
-
-            if (Group == null)
-            {
-                if (_state == State.Pausing && _hasFaceTarget)
-                {
-                    Gizmos.color = Color.white;
-                    Gizmos.DrawLine(head, _faceTarget + Vector3.up * GroupGizmoHeight);
-                    Handles.Label(head + Vector3.up * 0.3f, "discute");
-                }
-                return;
-            }
-
-            NpcAgent leader = Group.Leader;
-            if (leader == null)
-                return;
-
-            Color groupColor = Color.HSVToRGB(Mathf.Repeat(leader.GetEntityId().GetHashCode() * 0.618f, 1f), 0.85f, 1f);
-            Gizmos.color = groupColor;
-            Handles.color = groupColor;
-
-            if (leader == this)
-            {
-                Gizmos.DrawSphere(head, 0.3f);
-                Handles.Label(head + Vector3.up * 0.4f, $"Groupe : {Group.Count}{(Group.WillDiscuss ? " (discussion)" : string.Empty)}");
-                Vector3 point = Group.CommonPoint + Vector3.up * GizmoLift;
-                Handles.DrawWireDisc(point, Vector3.up, 0.8f);
-                Handles.DrawDottedLine(Body.position + Vector3.up * GizmoLift, point, 4f);
-                return;
-            }
-
-            Gizmos.DrawSphere(head, 0.15f);
-            Gizmos.DrawLine(head, leader.Body.position + Vector3.up * GroupGizmoHeight);
-            Gizmos.DrawWireSphere(_pendingTarget + Vector3.up * GizmoLift, 0.3f);
-        }
+        private void OnDrawGizmos() => NpcAgentGizmos.Draw(this);
 #endif
     }
 }
