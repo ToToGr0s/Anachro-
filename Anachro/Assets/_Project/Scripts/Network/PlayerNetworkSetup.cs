@@ -1,3 +1,4 @@
+using System;
 using Anachronism.Core;
 using Anachronism.Gameplay;
 using FishNet.Connection;
@@ -53,6 +54,9 @@ namespace Anachronism.Network
         private bool _hasLocalControl;
         // Mémorisé : MatchManager.Instance peut déjà être détruit quand on se désabonne (fin de partie, retour au menu).
         private MatchManager _match;
+
+        /// <summary>Owner uniquement : le joueur local vient d'être capturé ou libéré (caméra spectateur, C06-3).</summary>
+        public event Action<bool> LocalCapturedChanged;
 
         /// <summary>Côté serveur : l'avatar est au bureau (T19). Évite de renvoyer un joueur là où il est déjà.</summary>
         public bool IsInOfficeServer { get; private set; }
@@ -307,6 +311,8 @@ namespace Anachronism.Network
                 _hiddenSceneCamera.SetActive(isCaptured);
             else if (isCaptured)
                 Debug.LogWarning("[PlayerNetworkSetup] Pas de caméra de scène (tag MainCamera) : le fugitif capturé ne voit plus rien.", this);
+
+            LocalCapturedChanged?.Invoke(isCaptured);
         }
 
         /// <summary>Appelé par MatchPlayerSpawner juste avant le spawn : l'avatar apparaît directement au bureau ou non.</summary>
