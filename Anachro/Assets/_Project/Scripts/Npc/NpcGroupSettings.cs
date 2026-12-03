@@ -32,6 +32,12 @@ namespace Anachronism.Npc
         [Tooltip("How long a group of 2 or more NPCs stays at an interest zone, picked between min (x) and max (y) seconds. Restarts each time a new NPC joins; when it ends, the whole group leaves.")]
         [SerializeField] private Vector2 _groupDuration = new Vector2(8f, 12f);
 
+        // [Percent] only bounds the inspector slider: values set by script or in the asset file are clamped here.
+        private void OnValidate()
+        {
+            _joinChance = Mathf.Clamp01(_joinChance);
+        }
+
         public int MaxGroupSize => _maxGroupSize;
         public float AwarenessRadius => _awarenessRadius;
         public float DestinationZoneRadius => _destinationZoneRadius;

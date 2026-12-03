@@ -450,7 +450,8 @@ namespace Anachronism.Npc
             }
 
             stay.AddStanding(npc);
-            stay.RestartTimer(stay.StandingCount == 1
+            // Claimed includes NPCs still walking to their spot: the first of a group to arrive waits for the others.
+            stay.RestartTimer(stay.Claimed == 1
                 ? _groupSettings.AloneWait
                 : UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y));
         }
@@ -539,29 +540,32 @@ namespace Anachronism.Npc
             for (int i = 0; i < _npcs.Count; i++)
             {
                 NpcAgent first = _npcs[i];
-                if (!first.CanFormGroup && !first.IsInGroup)
+                if (!CanGroupUp(first) && !first.IsInGroup)
                     continue;
 
                 for (int j = i + 1; j < _npcs.Count; j++)
                 {
                     NpcAgent second = _npcs[j];
-                    if (!first.CanFormGroup && !second.CanFormGroup)
+                    if (!CanGroupUp(first) && !CanGroupUp(second))
                         continue;
                     if ((first.Body.position - second.Body.position).sqrMagnitude > awarenessSqr)
                         continue;
 
-                    if (first.CanFormGroup && second.CanFormGroup)
+                    if (CanGroupUp(first) && CanGroupUp(second))
                     {
                         if ((first.Destination - second.Destination).sqrMagnitude <= zoneOverlapSqr)
                             TryCreateGroup(first, second);
                     }
-                    else if (first.CanFormGroup && second.IsInGroup)
+                    else if (CanGroupUp(first) && second.IsInGroup)
                         TryJoinGroup(first, second.Group, zoneOverlapSqr);
-                    else if (second.CanFormGroup && first.IsInGroup)
+                    else if (CanGroupUp(second) && first.IsInGroup)
                         TryJoinGroup(second, first.Group, zoneOverlapSqr);
                 }
             }
         }
+
+        // Already heading to a zone spot: a failed group attempt would release that spot while it still walks there.
+        private bool CanGroupUp(NpcAgent npc) => npc.CanFormGroup && !_spotClaims.ContainsKey(npc);
 
         // A group only forms if an interest zone has a spot for each member: otherwise the NPCs keep strolling alone.
         private void TryCreateGroup(NpcAgent first, NpcAgent second)

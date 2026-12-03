@@ -48,6 +48,15 @@ namespace Anachronism.Npc
         [Tooltip("Distance to a waypoint at which the NPC moves on to the next one (m).")]
         [SerializeField, Min(0.1f)] private float _waypointReachDistance = 1.2f;
 
+        // [Percent] only bounds the inspector slider: values set by script or in the asset file are clamped here.
+        private void OnValidate()
+        {
+            _curiosity = Mathf.Clamp01(_curiosity);
+            _sprintChance = Mathf.Clamp01(_sprintChance);
+            _sprintBurstChancePerSecond = Mathf.Clamp01(_sprintBurstChancePerSecond);
+            _pauseChance = Mathf.Clamp01(_pauseChance);
+        }
+
         public float Curiosity => _curiosity;
         public bool AllowsWalkingGroups => _allowsWalkingGroups;
         public float SprintChance => _sprintChance;
