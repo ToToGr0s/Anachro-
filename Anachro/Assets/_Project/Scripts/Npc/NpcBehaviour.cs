@@ -9,7 +9,7 @@ namespace Anachronism.Npc
         [Header("Personality")]
         [Tooltip("Chance, on each new trip alone, to head to an interest zone (table, stall) instead of strolling. The more NPCs already there, the more likely that zone is picked.")]
         [SerializeField, Percent] private float _curiosity = 0.3f;
-        [Tooltip("Can form a group with nearby NPCs. A group heads to an interest zone with enough free spots, otherwise it breaks up.")]
+        [Tooltip("Can form a group: walking with nearby NPCs, or going to a table where NPCs already stand. Off: only goes to empty tables. A walking group heads to an interest zone with enough free spots, otherwise it breaks up.")]
         [SerializeField] private bool _allowsWalkingGroups = true;
 
         [Header("Sprint")]

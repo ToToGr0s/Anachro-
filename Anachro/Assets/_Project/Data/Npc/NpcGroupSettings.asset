@@ -15,7 +15,7 @@ MonoBehaviour:
   _maxGroupSize: 5
   _awarenessRadius: 4
   _destinationZoneRadius: 6
-  _joinChance: 0.5
+  _joinChance: 0.35
   _retryDelay: 5
   _formationSpacing: 1.2
   _catchUpDistance: 1.5

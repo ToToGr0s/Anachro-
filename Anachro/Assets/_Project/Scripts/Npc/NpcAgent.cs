@@ -165,9 +165,13 @@ namespace Anachronism.Npc
             _needsWaypointNow = true;
         }
 
+        // Time spent too far from its slot in the formation (see NpcDestinationManager.UpdateFormations).
+        internal float LagTime { get; set; }
+
         internal void FollowGroup(NpcGroup group)
         {
             Group = group;
+            LagTime = 0f;
             _destination = group.CommonPoint;
             _isFinalWaypoint = false;
             _needsWaypointNow = false;
@@ -182,6 +186,14 @@ namespace Anachronism.Npc
             _pendingTarget = slot;
             Agent.autoBraking = false;
             Agent.SetDestination(slot);
+        }
+
+        // Lagging member: leaves a group that keeps going without it.
+        internal void DropOutOfGroup()
+        {
+            LeaveGroup();
+            _skipNextReaction = true;
+            _state = State.Idle;
         }
 
         internal void ContinueAlone()

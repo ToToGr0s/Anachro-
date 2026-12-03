@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Anachronism.Network;
 using FishNet;
+using FishNet.Connection;
 using FishNet.Managing;
 using FishNet.Object;
 using UnityEngine;
@@ -33,6 +34,7 @@ namespace Anachronism.Npc
         private const float WaypointSampleRadius = 2f;
         private const float DestinationSampleRadius = 4f;
         private const float MaxDetourRatio = 1.3f;
+        private const int SpawnPointAttempts = 20;
         private const float MinProgressRatio = 0.5f;
         private const int MaxPathCorners = 64;
 
@@ -53,6 +55,9 @@ namespace Anachronism.Npc
         private NpcInterestZone[] _zones = Array.Empty<NpcInterestZone>();
         // Spot held by each NPC heading to or standing at an interest zone: two NPCs never share a spot.
         private readonly Dictionary<NpcAgent, SpotClaim> _spotClaims = new();
+        // Filled only while the crowd is adjusted, so the added NPCs spawn away from the players.
+        private readonly List<Vector3> _playerPositions = new();
+        private readonly List<NpcAgent> _latecomers = new();
         private MatchManager _match;
         // Per interest zone, created once in CollectZones: claimed spots, who stands there and when they all leave.
         private readonly Dictionary<NpcInterestZone, ZoneStay> _zoneStays = new();
@@ -60,15 +65,36 @@ namespace Anachronism.Npc
         private sealed class ZoneStay
         {
             private readonly bool[] _taken;
+            private readonly bool[] _onNavMesh;
+            private readonly Vector3[] _spots;
             private readonly List<NpcAgent> _standing = new();
-            private float _endTime;
+            private double _endTime;
+            private double _latecomerDeadline;
 
-            public ZoneStay(int spotCount)
+            // Zones do not move: each spot is projected on the NavMesh once. The spot count is frozen here,
+            // so changing it in the inspector during Play has no effect until the map reloads.
+            public ZoneStay(NpcInterestZone zone, float sampleRadius)
             {
-                _taken = new bool[spotCount];
+                int count = zone.SpotCount;
+                _taken = new bool[count];
+                _onNavMesh = new bool[count];
+                _spots = new Vector3[count];
+                for (int i = 0; i < count; i++)
+                {
+                    _onNavMesh[i] = NavMesh.SamplePosition(zone.GetSpot(i), out NavMeshHit hit, sampleRadius, NavMesh.AllAreas);
+                    _spots[i] = hit.position;
+                }
             }
 
+            public int SpotCount => _taken.Length;
+
             public int Claimed { get; private set; }
+
+            public bool TryGetSpot(int index, out Vector3 position)
+            {
+                position = _spots[index];
+                return _onNavMesh[index];
+            }
 
             public bool IsTaken(int index) => index >= _taken.Length || _taken[index];
 
@@ -86,14 +112,25 @@ namespace Anachronism.Npc
 
             public int StandingCount => _standing.Count;
 
-            public void AddStanding(NpcAgent npc) => _standing.Add(npc);
+            public bool IsStanding(NpcAgent npc) => _standing.Contains(npc);
+
+            // The ones already there wait for the late ones until this deadline, pushed back by each arrival.
+            public void AddStanding(NpcAgent npc, double latecomerDeadline)
+            {
+                _standing.Add(npc);
+                _latecomerDeadline = latecomerDeadline;
+            }
 
             public void RemoveStanding(NpcAgent npc) => _standing.Remove(npc);
 
-            // Time.time and not TimeManager ticks: stays only run on the host, clients never read them.
-            public void RestartTimer(float duration) => _endTime = Time.time + duration;
+            public void RestartTimer(double now, float duration) => _endTime = now + duration;
 
-            public bool IsOver(float now) => _standing.Count > 0 && now >= _endTime;
+            public bool HasLatecomersOverdue(double now) =>
+                _standing.Count > 0 && Claimed > _standing.Count && now >= _latecomerDeadline;
+
+            // Never while an NPC that claimed a spot is still on its way: the ones already there wait for it,
+            // and its arrival restarts the timer. Late too long: see HasLatecomersOverdue.
+            public bool IsOver(double now) => _standing.Count > 0 && _standing.Count >= Claimed && now >= _endTime;
 
             public void ReleaseAll()
             {
@@ -188,7 +225,7 @@ namespace Anachronism.Npc
                 Debug.LogWarning($"NpcDestinationManager: no NpcInterestZone in {gameObject.scene.name}, NPCs will neither group up nor visit zones.", this);
             _zoneStays.Clear();
             foreach (NpcInterestZone zone in _zones)
-                _zoneStays[zone] = new ZoneStay(zone.SpotCount);
+                _zoneStays[zone] = new ZoneStay(zone, WaypointSampleRadius);
         }
 
         // ---------- Spawn ----------
@@ -206,8 +243,9 @@ namespace Anachronism.Npc
                 SpawnOne(_profile);
         }
 
-        // The map loads while the host is still alone: the crowd is resized once everyone is in the game.
-        // TODO (Olivier) : on "Replay" the players are already on the map, so new NPCs pop in front of them. Spawn them out of sight once the spawn method is reworked.
+        // The map loads while the host is still alone: the crowd is resized once everyone is in the game, at the start
+        // of each round. It then stays fixed for the round: a player who leaves does not remove NPCs.
+        // Players may already see the map ("Replay"): NPCs appear and disappear away from them.
         private void AdjustCount()
         {
             for (int i = _npcs.Count - 1; i >= 0; i--)
@@ -216,17 +254,83 @@ namespace Anachronism.Npc
                     ForgetDestroyed(i);
             }
 
+            CollectPlayerPositions();
             int target = TargetCount();
             while (_npcs.Count < target)
             {
                 if (SpawnOne(_profile) == null)
-                    return;
+                    break;
             }
 
+            for (int i = _npcs.Count - 1; i >= 0 && _npcs.Count > target; i--)
+            {
+                if (IsFarFromPlayers(_npcs[i].Body.position))
+                    Despawn(_npcs[i]);
+            }
             for (int i = _npcs.Count - 1; i >= target; i--)
                 Despawn(_npcs[i]);
 
+            _playerPositions.Clear();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             Debug.Log($"[NpcDestinationManager] Crowd adjusted to {_npcs.Count} NPCs.", this);
+#endif
+        }
+
+        private void CollectPlayerPositions()
+        {
+            _playerPositions.Clear();
+            if (!IsOnline)
+                return;
+
+            foreach (NetworkConnection connection in _networkManager.ServerManager.Clients.Values)
+            {
+                if (connection.IsActive && connection.FirstObject != null)
+                    _playerPositions.Add(connection.FirstObject.transform.position);
+            }
+        }
+
+        private bool IsFarFromPlayers(Vector3 position)
+        {
+            if (_playerPositions.Count == 0)
+                return true;
+
+            float minSqr = _crowdSettings.MinDistanceFromPlayers * _crowdSettings.MinDistanceFromPlayers;
+            foreach (Vector3 player in _playerPositions)
+            {
+                if ((player - position).sqrMagnitude < minSqr)
+                    return false;
+            }
+            return true;
+        }
+
+        // Outside AdjustCount the list is empty: any point. Otherwise the first point far enough from every player,
+        // or the farthest one found if the map is too small for that distance.
+        private Vector3 PickSpawnPoint()
+        {
+            Vector3 best = RandomPointOnNavMesh();
+            if (_playerPositions.Count == 0)
+                return best;
+
+            float bestDistance = DistanceToNearestPlayer(best);
+            for (int i = 0; i < SpawnPointAttempts && bestDistance < _crowdSettings.MinDistanceFromPlayers; i++)
+            {
+                Vector3 candidate = RandomPointOnNavMesh();
+                float distance = DistanceToNearestPlayer(candidate);
+                if (distance > bestDistance)
+                {
+                    best = candidate;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        private float DistanceToNearestPlayer(Vector3 position)
+        {
+            float nearest = float.MaxValue;
+            foreach (Vector3 player in _playerPositions)
+                nearest = Mathf.Min(nearest, Vector3.Distance(player, position));
+            return nearest;
         }
 
         private int TargetCount()
@@ -279,7 +383,7 @@ namespace Anachronism.Npc
                 return null;
             }
 
-            Vector3 position = RandomPointOnNavMesh();
+            Vector3 position = PickSpawnPoint();
             Quaternion rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
             // Online, no parent: FishNet does not sync a parent that is not a network object.
             // The profile points to the NpcAgent of the "Controller" child: the whole prefab (its root) is instantiated.
@@ -449,18 +553,49 @@ namespace Anachronism.Npc
                 return;
             }
 
-            stay.AddStanding(npc);
+            double now = Now();
+            stay.AddStanding(npc, now + _groupSettings.MaxWaitForLatecomers);
             // Claimed includes NPCs still walking to their spot: the first of a group to arrive waits for the others.
-            stay.RestartTimer(stay.Claimed == 1
-                ? _groupSettings.AloneWait
-                : UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y));
+            stay.RestartTimer(now, stay.Claimed == 1 ? _groupSettings.AloneWait : RandomGroupDuration());
         }
+
+        private float RandomGroupDuration() =>
+            UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y);
+
+        // Waited too long for the late ones: they lose their spot, and the stay starts for the ones already there.
+        // A late member of a walking group keeps following it and goes its own way when the group arrives.
+        private void DropLatecomers(NpcInterestZone zone, ZoneStay stay, double now)
+        {
+            _latecomers.Clear();
+            foreach (KeyValuePair<NpcAgent, SpotClaim> pair in _spotClaims)
+            {
+                if (pair.Value.Zone == zone && !stay.IsStanding(pair.Key))
+                    _latecomers.Add(pair.Key);
+            }
+
+            foreach (NpcAgent npc in _latecomers)
+            {
+                if (npc == null || npc.IsInGroup)
+                    ReleaseSpot(npc);
+                else
+                    AssignNewDestination(npc);
+            }
+            _latecomers.Clear();
+
+            stay.RestartTimer(now, stay.StandingCount == 1 ? _groupSettings.AloneWait : RandomGroupDuration());
+        }
+
+        // Game time in seconds: server ticks online (network rule 6), Unity time offline (test scene without Boot, no TimeManager running).
+        private double Now() => IsOnline ? _networkManager.TimeManager.TicksToTime(_networkManager.TimeManager.Tick) : Time.timeAsDouble;
 
         private void UpdateZoneStays()
         {
-            float now = Time.time;
-            foreach (ZoneStay stay in _zoneStays.Values)
+            double now = Now();
+            foreach (KeyValuePair<NpcInterestZone, ZoneStay> pair in _zoneStays)
             {
+                ZoneStay stay = pair.Value;
+                if (stay.HasLatecomersOverdue(now))
+                    DropLatecomers(pair.Key, stay, now);
                 if (stay.IsOver(now))
                     stay.ReleaseAll();
             }
@@ -495,6 +630,8 @@ namespace Anachronism.Npc
         private void UpdateFormations()
         {
             float catchUpSqr = _groupSettings.CatchUpDistance * _groupSettings.CatchUpDistance;
+            float maxLagSqr = _groupSettings.MaxLagDistance * _groupSettings.MaxLagDistance;
+            float dt = Time.deltaTime;
             for (int g = _groups.Count - 1; g >= 0; g--)
             {
                 NpcGroup group = _groups[g];
@@ -517,7 +654,7 @@ namespace Anachronism.Npc
                     continue;
                 }
 
-                for (int i = 1; i < group.Count; i++)
+                for (int i = group.Count - 1; i >= 1; i--)
                 {
                     NpcAgent follower = group.Members[i];
                     if (!follower.IsOnNavMesh)
@@ -526,6 +663,15 @@ namespace Anachronism.Npc
                     Vector3 slot = GetSlotPosition(group, i);
                     Vector3 offset = slot - follower.Body.position;
                     offset.y = 0f;
+
+                    // Blocked by an object while still moving a little: the stuck check in NpcAgent misses it.
+                    follower.LagTime = offset.sqrMagnitude > maxLagSqr ? follower.LagTime + dt : 0f;
+                    if (follower.LagTime >= _groupSettings.MaxLagTime)
+                    {
+                        follower.DropOutOfGroup();
+                        continue;
+                    }
+
                     follower.FollowSlot(slot, offset.sqrMagnitude > catchUpSqr);
                 }
             }
@@ -567,16 +713,17 @@ namespace Anachronism.Npc
         // Already heading to a zone spot: a failed group attempt would release that spot while it still walks there.
         private bool CanGroupUp(NpcAgent npc) => npc.CanFormGroup && !_spotClaims.ContainsKey(npc);
 
-        // A group only forms if an interest zone has a spot for each member: otherwise the NPCs keep strolling alone.
+        // A group only forms if an interest zone has a spot for each member (a single NPC there may give up its own):
+        // otherwise the NPCs keep strolling alone.
         private void TryCreateGroup(NpcAgent first, NpcAgent second)
         {
             if (!RollJoin(first, second))
                 return;
 
-            NpcInterestZone zone = PickZone(2);
+            NpcInterestZone zone = PickZone(2, true, true);
             NpcAgent leader = UnityEngine.Random.value < 0.5f ? first : second;
             NpcAgent follower = leader == first ? second : first;
-            if (zone == null || !TryClaimSpot(leader, zone) || !TryClaimSpot(follower, zone))
+            if (zone == null || !TryClaimSpotForGroup(leader, zone, follower) || !TryClaimSpotForGroup(follower, zone, leader))
             {
                 ReleaseSpot(leader);
                 ReleaseSpot(follower);
@@ -599,7 +746,7 @@ namespace Anachronism.Npc
                 return;
             if (!RollJoin(npc, null))
                 return;
-            if (!TryClaimSpot(npc, group.Zone))
+            if (!TryClaimSpotForGroup(npc, group.Zone, null))
             {
                 DelayGroupAttempt(npc, null);
                 return;
@@ -682,9 +829,11 @@ namespace Anachronism.Npc
 
         // ---------- Interest zones ----------
 
+        // Standing at a table with others is a group, like walking together: same rules (personality allows it, Join Chance).
         private bool TryVisitZone(NpcAgent npc)
         {
-            NpcInterestZone zone = PickZone(1);
+            bool mayJoinOthers = npc.Behaviour.AllowsWalkingGroups && UnityEngine.Random.value < _groupSettings.JoinChance;
+            NpcInterestZone zone = PickZone(1, mayJoinOthers, false);
             if (zone == null || !TryClaimSpot(npc, zone))
                 return false;
 
@@ -694,64 +843,94 @@ namespace Anachronism.Npc
             return true;
         }
 
-        // Weighted by attraction, which grows with the NPCs already there; only zones with enough free spots.
-        private NpcInterestZone PickZone(int neededSpots)
+        // Weighted by attraction, which grows with the NPCs already there; only zones with enough free spots
+        // (and only empty ones when the NPC may not join others).
+        private NpcInterestZone PickZone(int neededSpots, bool allowOccupied, bool canReplaceLone)
         {
             float total = 0f;
             foreach (NpcInterestZone zone in _zones)
-                total += ZoneWeight(zone, neededSpots);
+                total += ZoneWeight(zone, neededSpots, allowOccupied, canReplaceLone);
             if (total <= 0f)
                 return null;
 
             float pick = UnityEngine.Random.value * total;
             foreach (NpcInterestZone zone in _zones)
             {
-                pick -= ZoneWeight(zone, neededSpots);
+                pick -= ZoneWeight(zone, neededSpots, allowOccupied, canReplaceLone);
                 if (pick < 0f)
                     return zone;
             }
             return null;
         }
 
-        private float ZoneWeight(NpcInterestZone zone, int neededSpots)
+        private float ZoneWeight(NpcInterestZone zone, int neededSpots, bool allowOccupied, bool canReplaceLone)
         {
-            if (zone == null)
+            if (zone == null || !_zoneStays.TryGetValue(zone, out ZoneStay stay))
+                return 0f;
+            if (!allowOccupied && stay.Claimed > 0)
                 return 0f;
 
-            int occupants = CountOccupants(zone);
-            return zone.SpotCount - occupants >= neededSpots ? zone.GetAttraction(occupants) : 0f;
+            // A single NPC there would leave to make room (TryReplaceLoneNpc), so it does not take a spot.
+            int taken = canReplaceLone && stay.Claimed == 1 ? 0 : stay.Claimed;
+            return ZoneCapacity(stay) - taken >= neededSpots ? zone.GetAttraction(stay.Claimed) : 0f;
+        }
+
+        // Everyone at a table forms one group: never more than its spots, nor than the max group size.
+        private int ZoneCapacity(ZoneStay stay) =>
+            _groupSettings == null ? stay.SpotCount : Mathf.Min(stay.SpotCount, _groupSettings.MaxGroupSize);
+
+        // A group needs a spot for a member: if the table is full and holds a single NPC that is not part of
+        // a group, that NPC leaves and the member takes its place. A table already holding a group is left alone.
+        private bool TryClaimSpotForGroup(NpcAgent npc, NpcInterestZone zone, NpcAgent partner)
+        {
+            if (TryClaimSpot(npc, zone))
+                return true;
+
+            NpcAgent lone = null;
+            foreach (KeyValuePair<NpcAgent, SpotClaim> pair in _spotClaims)
+            {
+                NpcAgent other = pair.Key;
+                if (pair.Value.Zone != zone || other == npc || other == partner || other == null)
+                    continue;
+                if (lone != null || other.IsInGroup)
+                    return false;
+                lone = other;
+            }
+            if (lone == null)
+                return false;
+
+            // Its spot is freed and taken before it picks a new destination, so it cannot pick that table again.
+            LeaveZone(lone);
+            ReleaseSpot(lone);
+            bool claimed = TryClaimSpot(npc, zone);
+            if (lone.IsHolding)
+                lone.ReleaseHold();
+            else
+                AssignNewDestination(lone);
+            return claimed;
         }
 
         private bool TryClaimSpot(NpcAgent npc, NpcInterestZone zone)
         {
-            int count = zone.SpotCount;
+            if (!_zoneStays.TryGetValue(zone, out ZoneStay stay) || stay.Claimed >= ZoneCapacity(stay))
+                return false;
+
+            int count = stay.SpotCount;
             int start = UnityEngine.Random.Range(0, count);
             for (int i = 0; i < count; i++)
             {
                 int index = (start + i) % count;
-                if (IsSpotTaken(zone, index))
+                if (stay.IsTaken(index) || !stay.TryGetSpot(index, out Vector3 spot))
                     continue;
-                if (!NavMesh.SamplePosition(zone.GetSpot(index), out NavMeshHit hit, WaypointSampleRadius, NavMesh.AllAreas))
-                    continue;
-                if (!npc.Agent.CalculatePath(hit.position, _path) || _path.status != NavMeshPathStatus.PathComplete)
+                if (!npc.Agent.CalculatePath(spot, _path) || _path.status != NavMeshPathStatus.PathComplete)
                     continue;
 
                 ReleaseSpot(npc);
-                _spotClaims[npc] = new SpotClaim(zone, index, hit.position);
-                _zoneStays[zone].Take(index);
+                _spotClaims[npc] = new SpotClaim(zone, index, spot);
+                stay.Take(index);
                 return true;
             }
             return false;
-        }
-
-        private int CountOccupants(NpcInterestZone zone)
-        {
-            return _zoneStays.TryGetValue(zone, out ZoneStay stay) ? stay.Claimed : 0;
-        }
-
-        private bool IsSpotTaken(NpcInterestZone zone, int index)
-        {
-            return !_zoneStays.TryGetValue(zone, out ZoneStay stay) || stay.IsTaken(index);
         }
 
         private void ReleaseSpot(NpcAgent npc)

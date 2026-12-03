@@ -15,7 +15,7 @@ namespace Anachronism.Npc
         [Tooltip("Rectangle: Size gives width (x) and length (y). Circle: Radius gives the size.")]
         [SerializeField] private NpcInterestShape _shape = NpcInterestShape.Rectangle;
         [Tooltip("Rectangle only: width (x) and length (y) of the zone, in meters. Usually the table or stall footprint.")]
-        [SerializeField] private Vector2 _size = new Vector2(2f, 4f);
+        [SerializeField, Min(MinSize)] private Vector2 _size = new Vector2(2f, 4f);
         [Tooltip("Circle only: radius of the zone, in meters.")]
         [SerializeField, Min(MinSize)] private float _radius = 1.5f;
         [Tooltip("How far outside the border the NPCs stand (m), so they stand next to the table, not in it.")]
@@ -67,11 +67,6 @@ namespace Anachronism.Npc
                 return new Vector3(halfWidth - distance, 0f, -halfLength);
             distance -= width;
             return new Vector3(-halfWidth, 0f, -halfLength + Mathf.Min(distance, length));
-        }
-
-        private void OnValidate()
-        {
-            _size = Vector2.Max(_size, new Vector2(MinSize, MinSize));
         }
 
         private void OnDrawGizmos()

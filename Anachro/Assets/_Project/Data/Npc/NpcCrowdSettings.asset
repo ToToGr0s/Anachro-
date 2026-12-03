@@ -15,3 +15,5 @@ MonoBehaviour:
   _baseCount: 23
   _basePlayers: 2
   _perExtraPlayer: 3
+  _maxCount: 50
+  _minDistanceFromPlayers: 15
