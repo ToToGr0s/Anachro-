@@ -53,6 +53,8 @@ namespace Anachronism.Npc
         private bool _isOnlineSession;
         // PNJ déjà signalés hors NavMesh : un avertissement chacun, pas un par frame.
         private readonly HashSet<NpcAgent> _offNavMeshWarned = new();
+        private int _groupSearchFrame;
+        private const int GroupSearchInterval = 4;
 
         private bool IsOnline => _networkManager != null && _networkManager.IsServerStarted;
 
@@ -276,7 +278,12 @@ namespace Anachronism.Npc
                 return;
 
             UpdateFormations();
-            FindNewGroups();
+
+            if (++_groupSearchFrame >= GroupSearchInterval)
+            {
+                _groupSearchFrame = 0;
+                FindNewGroups();
+            }
         }
 
         private void UpdateFormations()
