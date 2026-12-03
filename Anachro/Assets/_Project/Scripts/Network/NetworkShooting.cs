@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using Anachronism.Npc;
 using Anachronism.Gameplay;
 using Anachronism.World;
 using FishNet.Connection;
@@ -25,6 +27,8 @@ namespace Anachronism.Network
         // Côté serveur : premier tick où ce joueur peut de nouveau tirer.
         private uint _nextShotTick;
         private ObjectSpawner _objects;
+        // Gestionnaire des PNJ de la map, pour retirer un PNJ touché.
+        private NpcDestinationManager _npcs;
         // Créé une fois : un délégué recréé à chaque tir allouerait.
         private Func<Collider, bool> _isCapturedVillain;
 
@@ -40,6 +44,7 @@ namespace Anachronism.Network
             _nextShotTick = 0;
             // Résolu une fois : le tir ne cherche plus dans la scène (l'ObjectSpawner est dans la map, comme ce joueur).
             _objects = FindAnyObjectByType<ObjectSpawner>();
+            _npcs = FindAnyObjectByType<NpcDestinationManager>();
         }
 
         public override void OnStartClient()
@@ -154,7 +159,9 @@ namespace Anachronism.Network
                     DespawnShot(hit.GetComponentInParent<WorldObject>());
                     break;
                 case ShotTargetKind.Npc:
-                    match.RegisterShot(_tuning.WrongShotPenalty);
+                    // Un PNJ coûte plus cher qu'un objet de l'époque (GameplayTuning.NpcShotPenalty), puis disparaît après son flash.
+                    match.RegisterShot(_tuning.NpcShotPenalty);
+                    DespawnNpcAfterFlash(hit);
                     break;
                 case ShotTargetKind.Guardian:
                     match.RegisterShot(_tuning.TeammateShotPenalty);
@@ -170,11 +177,45 @@ namespace Anachronism.Network
         private void FlashHit(Collider hit)
         {
             NetworkObject target = hit.GetComponentInParent<NetworkObject>();
+            // Un fugitif qui va être capturé ne clignote pas : il passe directement à la stase puis disparaît (CapturedVanish).
+            // Tout le monde voit la capture : sauter le flash ne trahit rien.
+            MatchManager match = MatchManager.Instance;
+            if (target != null && target.Owner.IsValid && match != null && match.CanCaptureVillainServer(target.Owner))
+                return;
             HitFlash flash = target != null ? target.GetComponentInChildren<HitFlash>(true) : null;
             if (flash != null)
                 flash.FlashServer();
             else
                 Debug.LogWarning($"[NetworkShooting] {hit.name} touché sans HitFlash : lancer Anachro > Setup > Brancher visibilité, objet tenu, cartes et panel F5.", hit);
+        }
+
+        // Le PNJ touché disparaît chez tout le monde une fois son clignotement fini.
+        [Server]
+        private void DespawnNpcAfterFlash(Collider hit)
+        {
+            NetworkObject target = hit.GetComponentInParent<NetworkObject>();
+            NpcAgent npc = target != null ? target.GetComponentInChildren<NpcAgent>() : null;
+            if (npc == null)
+                return;
+            // Gestionnaire absent ou éteint : sa coroutine ne tournerait pas, on laisse le PNJ entier (collider compris).
+            if (_npcs == null || !_npcs.isActiveAndEnabled)
+            {
+                Debug.LogWarning($"[NetworkShooting] Pas de NpcDestinationManager actif dans la map : {hit.name} touché reste en place.", hit);
+                return;
+            }
+
+            // Coupé tout de suite côté serveur : un second tir pendant le clignotement ne recompterait pas la pénalité.
+            hit.enabled = false;
+            // Lancé sur le gestionnaire des PNJ : si le tireur se déconnecte entre-temps, le PNJ disparaît quand même.
+            _npcs.StartCoroutine(DespawnNpcLater(_npcs, npc, _tuning.HitFlashDuration));
+        }
+
+        private static IEnumerator DespawnNpcLater(NpcDestinationManager npcs, NpcAgent npc, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            // Fin de manche ou PNJ déjà retiré pendant l'attente.
+            if (npcs != null && npc != null)
+                npcs.Despawn(npc);
         }
 
         [Server]
