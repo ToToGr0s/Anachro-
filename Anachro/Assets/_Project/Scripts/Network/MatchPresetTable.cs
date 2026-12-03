@@ -30,7 +30,7 @@ namespace Anachronism.Network
         [Tooltip("En dessous, la partie ne démarre pas. 2 pour les tests, 4 visé en jeu.")]
         [SerializeField, Min(2)] private int _minPlayers = 2;
 
-        public const float DefaultVoiceRange = 15f;
+        [SerializeField] public const float DefaultVoiceRange = 15f;
 
         [Tooltip("Indice T06-7 : durée de la silhouette du poseur, vue par les chasseurs quand ils détruisent son objet.")]
         [SerializeField, Min(0f)] private float _poserRevealSeconds = 1f;

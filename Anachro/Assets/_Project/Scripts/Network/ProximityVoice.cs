@@ -47,6 +47,9 @@ namespace Anachronism.Network
         private float _packetBudget = MaxPacketsPerSecond;
         private float _lastPacketTime;
         private ProximityVoice _originServer;
+        private bool _voiceActive;
+        private float _voiceActiveTimeout;
+        private Texture2D _dotTexture;
 
         /// <summary>Préférence du joueur (menu options d'Olivier, O10) : vrai = parler en maintenant V, faux = activation vocale.</summary>
         public static bool IsPushToTalk
@@ -95,7 +98,11 @@ namespace Anachronism.Network
         private void Update()
         {
             if (!IsOwner || !IsSteamReady)
+            {
+                if (IsOwner && !IsSteamReady)
+                    Debug.LogWarning("[Voice] Steam pas prêt, micro désactivé");
                 return;
+            }
 
             Keyboard keyboard = Keyboard.current;
             bool wantsToTalk = !IsVoiceMuted(MatchManager.Instance)
@@ -103,9 +110,15 @@ namespace Anachronism.Network
             if (wantsToTalk != _isRecording)
             {
                 if (wantsToTalk)
+                {
                     SteamUser.StartVoiceRecording();
+                    Debug.Log("[Voice] Micro ON (push-to-talk=" + IsPushToTalk + ")");
+                }
                 else
+                {
                     SteamUser.StopVoiceRecording();
+                    Debug.Log("[Voice] Micro OFF");
+                }
                 _isRecording = wantsToTalk;
             }
 
@@ -120,6 +133,9 @@ namespace Anachronism.Network
                 || written == 0)
                 return;
 
+            Debug.Log($"[Voice] Envoi {written} octets au serveur");
+            _voiceActive = true;
+            _voiceActiveTimeout = Time.unscaledTime + 0.3f;
             VoiceServerRpc(new ArraySegment<byte>(_captureBuffer, 0, (int)written), ChannelFor((int)written));
         }
 
@@ -163,6 +179,7 @@ namespace Anachronism.Network
                         continue;
                 }
 
+                Debug.Log($"[Voice] Hôte relaie {data.Count} octets vers {listenerConnection.ClientId}");
                 origin.TargetPlayVoice(listenerConnection, data, ChannelFor(data.Count));
             }
         }
@@ -216,6 +233,27 @@ namespace Anachronism.Network
             _audioSource.clip = AudioClip.Create("Voix", (int)_sampleRate, 1, (int)_sampleRate, true, OnAudioRead);
             _audioSource.loop = true;
             _audioSource.Play();
+        }
+
+        private void OnGUI()
+        {
+            if (!IsOwner)
+                return;
+
+            if (_voiceActive && Time.unscaledTime > _voiceActiveTimeout)
+                _voiceActive = false;
+
+            if (_dotTexture == null)
+            {
+                _dotTexture = new Texture2D(1, 1);
+                _dotTexture.SetPixel(0, 0, Color.white);
+                _dotTexture.Apply();
+            }
+
+            Color color = _voiceActive ? Color.green : (_isRecording ? new Color(1f, 0.5f, 0f) : Color.red);
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(Screen.width / 2f - 8f, 12f, 16f, 16f), _dotTexture);
+            GUI.color = Color.white;
         }
 
         // Thread audio : on vide le tampon, du silence quand personne ne parle.

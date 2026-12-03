@@ -25,6 +25,19 @@ Jeu Unity 3D, multijoueur en ligne (4 à 8 joueurs), FishNet v4 + Steam (FishySt
 - Accessibilité toujours explicite. Jamais de champ public : `[SerializeField] private` + propriété.
 - 1 classe publique par fichier, fichier = nom de la classe.
 
+### Préfixes des assets (fichiers Unity)
+| Asset | Préfixe | Exemple |
+|---|---|---|
+| Material | `M_` | `M_Grass` |
+| Texture 2D | `T_` | `T_IconPlayer` |
+| Audio | `A_` | `A_Footstep` |
+| Prefab / GameObject | `GO_` | `GO_Tree` |
+| ScriptableObject | `SO_` | `SO_HunterConfig` |
+| ShaderGraph | `SG_` | `SG_Highlight` |
+| ShaderMaterial | `SM_` | `SM_Highlight` |
+| Input Action | `InpA_` | `InpA_PlayerController` |
+| Sound | `Sd_` | `Sd_Gunshot` |
+
 ## Règles de code
 1. Pas de `Find` / `FindObjectOfType` / `GetComponent` dans `Update` (références par l'inspecteur ou cache dans `Awake`).
 2. Singletons : seulement `MatchManager` et les services de `Core/`.
