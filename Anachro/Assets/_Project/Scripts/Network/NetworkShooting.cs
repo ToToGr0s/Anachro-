@@ -196,9 +196,10 @@ namespace Anachronism.Network
             NpcAgent npc = target != null ? target.GetComponentInChildren<NpcAgent>() : null;
             if (npc == null)
                 return;
-            if (_npcs == null)
+            // Gestionnaire absent ou éteint : sa coroutine ne tournerait pas, on laisse le PNJ entier (collider compris).
+            if (_npcs == null || !_npcs.isActiveAndEnabled)
             {
-                Debug.LogWarning($"[NetworkShooting] Pas de NpcDestinationManager dans la map : {hit.name} touché reste en place.", hit);
+                Debug.LogWarning($"[NetworkShooting] Pas de NpcDestinationManager actif dans la map : {hit.name} touché reste en place.", hit);
                 return;
             }
 
