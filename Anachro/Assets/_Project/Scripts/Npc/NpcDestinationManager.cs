@@ -59,20 +59,56 @@ namespace Anachronism.Npc
 
         private sealed class ZoneStay
         {
+            private readonly bool[] _taken;
+            private readonly List<NpcAgent> _standing = new();
+            private float _endTime;
+
             public ZoneStay(int spotCount)
             {
-                Taken = new bool[spotCount];
+                _taken = new bool[spotCount];
             }
 
-            public readonly bool[] Taken;
-            public readonly List<NpcAgent> Standing = new();
-            public int Claimed;
-            public float EndTime;
+            public int Claimed { get; private set; }
+
+            public bool IsTaken(int index) => index >= _taken.Length || _taken[index];
+
+            public void Take(int index)
+            {
+                _taken[index] = true;
+                Claimed++;
+            }
+
+            public void Free(int index)
+            {
+                _taken[index] = false;
+                Claimed--;
+            }
+
+            public int StandingCount => _standing.Count;
+
+            public void AddStanding(NpcAgent npc) => _standing.Add(npc);
+
+            public void RemoveStanding(NpcAgent npc) => _standing.Remove(npc);
+
+            // Time.time and not TimeManager ticks: stays only run on the host, clients never read them.
+            public void RestartTimer(float duration) => _endTime = Time.time + duration;
+
+            public bool IsOver(float now) => _standing.Count > 0 && now >= _endTime;
+
+            public void ReleaseAll()
+            {
+                foreach (NpcAgent npc in _standing)
+                {
+                    if (npc != null)
+                        npc.ReleaseHold();
+                }
+                _standing.Clear();
+            }
 
             public void Reset()
             {
-                Array.Clear(Taken, 0, Taken.Length);
-                Standing.Clear();
+                Array.Clear(_taken, 0, _taken.Length);
+                _standing.Clear();
                 Claimed = 0;
             }
         }
@@ -148,6 +184,8 @@ namespace Anachronism.Npc
             }
 
             _zones = zones.ToArray();
+            if (_zones.Length == 0 && _groupSettings != null)
+                Debug.LogWarning($"NpcDestinationManager: no NpcInterestZone in {gameObject.scene.name}, NPCs will neither group up nor visit zones.", this);
             _zoneStays.Clear();
             foreach (NpcInterestZone zone in _zones)
                 _zoneStays[zone] = new ZoneStay(zone.SpotCount);
@@ -172,6 +210,12 @@ namespace Anachronism.Npc
         // TODO (Olivier) : on "Replay" the players are already on the map, so new NPCs pop in front of them. Spawn them out of sight once the spawn method is reworked.
         private void AdjustCount()
         {
+            for (int i = _npcs.Count - 1; i >= 0; i--)
+            {
+                if (_npcs[i] == null)
+                    ForgetDestroyed(i);
+            }
+
             int target = TargetCount();
             while (_npcs.Count < target)
             {
@@ -205,6 +249,9 @@ namespace Anachronism.Npc
 
             _match = MatchManager.Instance;
             _match.PhaseChanged += OnPhaseChanged;
+            // Subscribed after the switch to Scouting: that event was missed.
+            if (_match.Phase == GamePhase.Scouting)
+                OnPhaseChanged(GamePhase.Scouting);
         }
 
         private void OnPhaseChanged(GamePhase phase)
@@ -224,6 +271,11 @@ namespace Anachronism.Npc
             if (profile.BehaviourCount == 0 || profile.VisualCount == 0)
             {
                 Debug.LogError($"NpcDestinationManager: {profile.name} has no personality or no visual, NPC not spawned.", profile);
+                return null;
+            }
+            if (profile.HasEmptyBehaviourSlot)
+            {
+                Debug.LogError($"NpcDestinationManager: {profile.name} has an empty slot in its personalities, NPC not spawned.", profile);
                 return null;
             }
 
@@ -357,10 +409,7 @@ namespace Anachronism.Npc
                 // Destroyed without going through Despawn (server stop, map unload).
                 if (npc == null)
                 {
-                    _offNavMeshWarned.Remove(npc);
-                    LeaveZone(npc);
-                    ReleaseSpot(npc);
-                    _npcs.RemoveAt(i--);
+                    ForgetDestroyed(i--);
                     continue;
                 }
 
@@ -400,11 +449,10 @@ namespace Anachronism.Npc
                 return;
             }
 
-            stay.Standing.Add(npc);
-            float duration = stay.Standing.Count == 1
+            stay.AddStanding(npc);
+            stay.RestartTimer(stay.StandingCount == 1
                 ? _groupSettings.AloneWait
-                : UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y);
-            stay.EndTime = Time.time + duration;
+                : UnityEngine.Random.Range(_groupSettings.GroupDuration.x, _groupSettings.GroupDuration.y));
         }
 
         private void UpdateZoneStays()
@@ -412,23 +460,26 @@ namespace Anachronism.Npc
             float now = Time.time;
             foreach (ZoneStay stay in _zoneStays.Values)
             {
-                if (stay.Standing.Count == 0 || now < stay.EndTime)
-                    continue;
-
-                foreach (NpcAgent npc in stay.Standing)
-                {
-                    if (npc != null)
-                        npc.ReleaseHold();
-                }
-                stay.Standing.Clear();
+                if (stay.IsOver(now))
+                    stay.ReleaseAll();
             }
+        }
+
+        // Destroyed without going through Despawn (server stop, map unload): only its bookkeeping is left to clear.
+        private void ForgetDestroyed(int index)
+        {
+            NpcAgent npc = _npcs[index];
+            _offNavMeshWarned.Remove(npc);
+            LeaveZone(npc);
+            ReleaseSpot(npc);
+            _npcs.RemoveAt(index);
         }
 
         // An NPC removed while standing at a zone (despawn, map unload) no longer counts for that zone.
         private void LeaveZone(NpcAgent npc)
         {
             foreach (ZoneStay stay in _zoneStays.Values)
-                stay.Standing.Remove(npc);
+                stay.RemoveStanding(npc);
         }
 
         private void UpdateGroups()
@@ -683,9 +734,7 @@ namespace Anachronism.Npc
 
                 ReleaseSpot(npc);
                 _spotClaims[npc] = new SpotClaim(zone, index, hit.position);
-                ZoneStay stay = _zoneStays[zone];
-                stay.Taken[index] = true;
-                stay.Claimed++;
+                _zoneStays[zone].Take(index);
                 return true;
             }
             return false;
@@ -698,19 +747,13 @@ namespace Anachronism.Npc
 
         private bool IsSpotTaken(NpcInterestZone zone, int index)
         {
-            return !_zoneStays.TryGetValue(zone, out ZoneStay stay) || index >= stay.Taken.Length || stay.Taken[index];
+            return !_zoneStays.TryGetValue(zone, out ZoneStay stay) || stay.IsTaken(index);
         }
 
         private void ReleaseSpot(NpcAgent npc)
         {
-            if (!_spotClaims.Remove(npc, out SpotClaim claim))
-                return;
-
-            if (_zoneStays.TryGetValue(claim.Zone, out ZoneStay stay))
-            {
-                stay.Taken[claim.Index] = false;
-                stay.Claimed--;
-            }
+            if (_spotClaims.Remove(npc, out SpotClaim claim) && _zoneStays.TryGetValue(claim.Zone, out ZoneStay stay))
+                stay.Free(claim.Index);
         }
 
         private void AssignNextWaypoint(NpcAgent npc)

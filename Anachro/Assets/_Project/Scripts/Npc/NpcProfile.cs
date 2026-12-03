@@ -65,6 +65,8 @@ namespace Anachronism.Npc
 
         public int RandomVisualIndex() => _visuals.Length == 0 ? 0 : Random.Range(0, _visuals.Length);
 
+        public bool HasEmptyBehaviourSlot => System.Array.IndexOf(_behaviours, null) >= 0;
+
         public NpcBehaviour RandomBehaviour() => _behaviours.Length == 0 ? null : _behaviours[Random.Range(0, _behaviours.Length)];
     }
 }
