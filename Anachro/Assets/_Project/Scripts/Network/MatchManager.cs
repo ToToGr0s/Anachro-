@@ -213,12 +213,15 @@ namespace Anachronism.Network
         [Server]
         public void CaptureVillain(NetworkConnection villain)
         {
-            if (_phase.Value != GamePhase.Searching && _phase.Value != GamePhase.LastChance)
-                return;
-
-            if (IsActiveVillainServer(villain))
+            if (CanCaptureVillainServer(villain))
                 Capture(villain);
         }
+
+        /// <summary>Vrai si CaptureVillain capturerait ce joueur maintenant. Règle unique : le tir s'en sert aussi
+        /// (NetworkShooting ne fait pas clignoter un fugitif qui va être capturé).</summary>
+        [Server]
+        public bool CanCaptureVillainServer(NetworkConnection villain) =>
+            (_phase.Value == GamePhase.Searching || _phase.Value == GamePhase.LastChance) && IsActiveVillainServer(villain);
 
         /// <summary>Fugitif capturé pendant cette partie (C06), qu'il soit encore là ou revenu : il ne rejoue plus.</summary>
         [Server]

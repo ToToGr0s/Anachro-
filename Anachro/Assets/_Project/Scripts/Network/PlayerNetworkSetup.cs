@@ -287,9 +287,11 @@ namespace Anachronism.Network
         // la caméra de la scène reprend la main.
         private void ApplyCaptured(bool isCaptured)
         {
+            // Avant SetFrozen : à la libération, CapturedVanish rallume le modèle, puis PlayerSkin recache celui de l'owner
+            // (vue à la première personne). Dans l'autre ordre, l'owner verrait son propre corps après « Rejouer ».
+            CapturedChanged?.Invoke(isCaptured);
             if (_skin != null)
                 _skin.SetFrozen(isCaptured);
-            CapturedChanged?.Invoke(isCaptured);
 
             if (!_hasLocalControl || isCaptured == _isControlCaptured)
                 return;

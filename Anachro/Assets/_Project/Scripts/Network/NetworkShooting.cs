@@ -176,24 +176,16 @@ namespace Anachronism.Network
         private void FlashHit(Collider hit)
         {
             NetworkObject target = hit.GetComponentInParent<NetworkObject>();
-            // Un fugitif qui va être capturé (mêmes conditions que MatchManager.CaptureVillain) ne clignote pas : il passe
-            // directement à la stase puis disparaît (CapturedVanish). Tout le monde voit la capture : sauter le flash ne trahit rien.
-            if (target != null && WillBeCaptured(target.Owner))
+            // Un fugitif qui va être capturé ne clignote pas : il passe directement à la stase puis disparaît (CapturedVanish).
+            // Tout le monde voit la capture : sauter le flash ne trahit rien.
+            MatchManager match = MatchManager.Instance;
+            if (target != null && target.Owner.IsValid && match != null && match.CanCaptureVillainServer(target.Owner))
                 return;
             HitFlash flash = target != null ? target.GetComponentInChildren<HitFlash>(true) : null;
             if (flash != null)
                 flash.FlashServer();
             else
                 Debug.LogWarning($"[NetworkShooting] {hit.name} touché sans HitFlash : lancer Anachro > Setup > Brancher visibilité, objet tenu, cartes et panel F5.", hit);
-        }
-
-        [Server]
-        private bool WillBeCaptured(NetworkConnection owner)
-        {
-            MatchManager match = MatchManager.Instance;
-            return owner.IsValid && match != null
-                && (match.Phase == GamePhase.Searching || match.Phase == GamePhase.LastChance)
-                && match.IsActiveVillainServer(owner);
         }
 
         // Le PNJ touché disparaît chez tout le monde une fois son clignotement fini.
