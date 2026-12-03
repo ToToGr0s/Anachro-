@@ -158,9 +158,8 @@ namespace Anachronism.Network
                     DespawnShot(hit.GetComponentInParent<WorldObject>());
                     break;
                 case ShotTargetKind.Npc:
-                    match.RegisterShot(_tuning.WrongShotPenalty);
-                    // Ajout (Célian) : un PNJ coûte NpcShotPenalty au total (10 %) : on complète la pénalité commune ci-dessus.
-                    match.RegisterShot(_tuning.NpcShotPenalty - _tuning.WrongShotPenalty);
+                    // Un PNJ coûte plus cher qu'un objet de l'époque (GameplayTuning.NpcShotPenalty), puis disparaît après son flash.
+                    match.RegisterShot(_tuning.NpcShotPenalty);
                     DespawnNpcAfterFlash(hit);
                     break;
                 case ShotTargetKind.Guardian:

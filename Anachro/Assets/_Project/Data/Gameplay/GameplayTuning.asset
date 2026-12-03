@@ -18,7 +18,7 @@ MonoBehaviour:
   _wrongShotPenaltyPercent: 4
   _npcShotPenaltyPercent: 10
   _teammateShotPenaltyPercent: 2
-  _interactionDistance: 3
+  _interactionDistance: 2.75
   _shootDistance: 5
   _placementDistanceMargin: 0.5
   _maxPhotos: 5
