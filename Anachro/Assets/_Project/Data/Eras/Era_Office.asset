@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.EraDefinition
   _displayName: Office
   _era: 4
-  _npcs: {fileID: 11400000, guid: 0de02c0d456cda74f8a7d16f69ca8e64, type: 2}
+  _npcs: {fileID: 11400000, guid: 5d8bb9271e63cf04c92fcb6e8d64d2dc, type: 2}
   _spawnedObjects: []
   _placeableObjects: []
   _music: {fileID: 0}

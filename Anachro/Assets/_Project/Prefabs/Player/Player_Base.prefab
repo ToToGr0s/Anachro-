@@ -1210,7 +1210,7 @@ MonoBehaviour:
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 765951197041507023}
   _networkObjectCache: {fileID: 0}
-  _skins: {fileID: 11400000, guid: 0de02c0d456cda74f8a7d16f69ca8e64, type: 2}
+  _npcType: {fileID: 11400000, guid: 5d8bb9271e63cf04c92fcb6e8d64d2dc, type: 2}
   _settings: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
   _skin: {fileID: 2949540036812197049}
   _stasisTint: {r: 0.45, g: 0.8, b: 1, a: 1}

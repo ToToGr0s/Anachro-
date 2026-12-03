@@ -2216,19 +2216,19 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8997119544193380431, guid: d302fc5319318a04ab209a1b03c4a327, type: 3}
-      propertyPath: '_zones.Array.data[0]'
+      propertyPath: _zones.Array.data[0]
       value: 
       objectReference: {fileID: 2066098580}
     - target: {fileID: 8997119544193380431, guid: d302fc5319318a04ab209a1b03c4a327, type: 3}
-      propertyPath: '_zones.Array.data[1]'
+      propertyPath: _zones.Array.data[1]
       value: 
       objectReference: {fileID: 0}
     - target: {fileID: 8997119544193380431, guid: d302fc5319318a04ab209a1b03c4a327, type: 3}
-      propertyPath: '_zones.Array.data[2]'
+      propertyPath: _zones.Array.data[2]
       value: 
       objectReference: {fileID: 0}
     - target: {fileID: 8997119544193380431, guid: d302fc5319318a04ab209a1b03c4a327, type: 3}
-      propertyPath: '_zones.Array.data[3]'
+      propertyPath: _zones.Array.data[3]
       value: 
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -4919,15 +4919,15 @@ PrefabInstance:
       value: Door
       objectReference: {fileID: 0}
     - target: {fileID: 1270468585944935323, guid: 3fdf6b63dac4879459841c7362f3b574, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
+      propertyPath: m_Materials.Array.data[0]
       value: 
       objectReference: {fileID: 2100000, guid: 2b4f548f427906c468873dfbb5a93fcb, type: 2}
     - target: {fileID: 1923537518609114201, guid: 3fdf6b63dac4879459841c7362f3b574, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
+      propertyPath: m_Materials.Array.data[0]
       value: 
       objectReference: {fileID: 2100000, guid: 2b4f548f427906c468873dfbb5a93fcb, type: 2}
     - target: {fileID: 2168421502269014131, guid: 3fdf6b63dac4879459841c7362f3b574, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
+      propertyPath: m_Materials.Array.data[0]
       value: 
       objectReference: {fileID: 2100000, guid: 2b4f548f427906c468873dfbb5a93fcb, type: 2}
     - target: {fileID: 3437419466107110405, guid: 3fdf6b63dac4879459841c7362f3b574, type: 3}
@@ -11825,13 +11825,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Npc.NpcDestinationManager
   _spawnEntries:
   - _profile: {fileID: 11400000, guid: 5d8bb9271e63cf04c92fcb6e8d64d2dc, type: 2}
-    _count: 10
-  - _profile: {fileID: 11400000, guid: cbba01cf75bd9fe418826c3e87396c27, type: 2}
-    _count: 10
-  - _profile: {fileID: 11400000, guid: 2ea1e59bf618ad14d976a3d078945169, type: 2}
-    _count: 10
-  - _profile: {fileID: 11400000, guid: f8125aae86fe9e14d898a7a1b12b0fa1, type: 2}
-    _count: 10
+    _count: 40
   _npcParent: {fileID: 0}
   _maxAttempts: 15
   _groupSettings: {fileID: 11400000, guid: 111b01b09d15912552ae4417ea34609b, type: 2}

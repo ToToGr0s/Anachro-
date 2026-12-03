@@ -18,11 +18,11 @@ namespace Anachronism.Npc
         private Animator _animator;
         private int _speedHash;
         private bool _hasSpeedParam;
-        private NpcProfile _appliedSkin;
+        private NpcVisual _appliedSkin;
         private float _baseSpeed;
         private float _sprintMultiplier;
 
-        public NpcProfile AppliedSkin => _appliedSkin;
+        public NpcVisual AppliedSkin => _appliedSkin;
         public GameObject Model => _model;
 
         private void Awake()
@@ -40,10 +40,10 @@ namespace Anachronism.Npc
                 Destroy(transform.GetChild(i).gameObject);
         }
 
-        /// <param name="skin">Profil dont on prend l'apparence (modèle, Animator, échelle).</param>
+        /// <param name="skin">Visuel à appliquer (modèle, Animator).</param>
         /// <param name="baseSpeed">Vitesse de marche de référence : en dessous, l'Animator passe de l'arrêt à la marche.</param>
         /// <param name="sprintMultiplier">Multiplicateur de course : au-delà de la marche, l'Animator passe à la course.</param>
-        public void Apply(NpcProfile skin, float baseSpeed, float sprintMultiplier)
+        public void Apply(NpcVisual skin, float baseSpeed, float sprintMultiplier)
         {
             _baseSpeed = baseSpeed;
             _sprintMultiplier = sprintMultiplier;

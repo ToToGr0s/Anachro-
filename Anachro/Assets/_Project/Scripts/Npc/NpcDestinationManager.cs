@@ -116,6 +116,11 @@ namespace Anachronism.Npc
                 Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de PlayerControllerSettings, PNJ non créé.", profile);
                 return null;
             }
+            if (profile.DefaultBehaviour == null || profile.VisualCount == 0)
+            {
+                Debug.LogError($"NpcDestinationManager : {profile.name} n'a pas de comportement ou pas de visuel, PNJ non créé.", profile);
+                return null;
+            }
 
             Vector3 position = RandomPointOnNavMesh();
             Quaternion rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -469,17 +474,17 @@ namespace Anachronism.Npc
 
             int cornerCount = _path.GetCornersNonAlloc(_corners);
             float remaining = PathLength(_corners, cornerCount);
-            NpcProfile profile = npc.Profile;
-            if (remaining <= profile.WaypointSpacingRange.y)
+            NpcBehaviour behaviour = npc.Behaviour;
+            if (remaining <= behaviour.WaypointSpacingRange.y)
                 return true;
 
             Vector3 origin = npc.Body.position;
             Vector3 onPath = destination;
             for (int i = 0; i < _maxAttempts; i++)
             {
-                float spacing = UnityEngine.Random.Range(profile.WaypointSpacingRange.x, profile.WaypointSpacingRange.y);
+                float spacing = UnityEngine.Random.Range(behaviour.WaypointSpacingRange.x, behaviour.WaypointSpacingRange.y);
                 onPath = PointAlongPath(_corners, cornerCount, spacing);
-                float angle = UnityEngine.Random.Range(-profile.WaypointMaxAngle, profile.WaypointMaxAngle);
+                float angle = UnityEngine.Random.Range(-behaviour.WaypointMaxAngle, behaviour.WaypointMaxAngle);
                 Vector3 candidate = origin + Quaternion.Euler(0f, angle, 0f) * (onPath - origin);
 
                 if (TryGetProgressingWaypoint(origin, candidate, destination, remaining - spacing * MinProgressRatio, out waypoint))
@@ -539,7 +544,7 @@ namespace Anachronism.Npc
 
         private bool TryGetDestination(NpcAgent npc, out Vector3 result)
         {
-            Vector2 range = npc.Profile.WalkDistanceRange;
+            Vector2 range = npc.Behaviour.WalkDistanceRange;
             Vector3 origin = npc.Body.position;
             Vector3 farthest = default;
             float farthestDistance = 0f;
@@ -570,7 +575,7 @@ namespace Anachronism.Npc
             }
 
             result = farthest;
-            return farthestDistance >= npc.Profile.WaypointSpacingRange.x;
+            return farthestDistance >= npc.Behaviour.WaypointSpacingRange.x;
         }
 
         private Vector3 RandomPointOnNavMesh()

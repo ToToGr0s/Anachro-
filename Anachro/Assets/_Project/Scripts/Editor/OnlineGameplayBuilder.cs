@@ -20,7 +20,7 @@ namespace Anachronism.Editor
     /// ils sont faits à la main (un enfant par rôle : Controller, Input, Network, Camera, Model) et seulement enregistrés ici ;
     /// - Map_Greybox reçoit un NavMesh cuit et le spawner de PNJ s'ils manquent (réglages copiés de Pnj_v0) ;
     /// - les joueurs apparaissent au lancement de la partie (MatchPlayerSpawner) et plus à la connexion (PlayerSpawner retiré de Boot) ;
-    /// - joueurs et PNJ tirent leur skin dans la même table (NpcSkins, tenue à jour par NpcAssetSync) ;
+    /// - joueurs et PNJ tirent leur skin dans la liste de visuels du même type de PNJ (NpcProfile) ;
     /// - Boot reçoit l'overlay : debug F1 et menu Échap.
     /// </summary>
     public static class OnlineGameplayBuilder
@@ -29,7 +29,7 @@ namespace Anachronism.Editor
         private const string MapScenePath = "Assets/_Project/Scenes/Maps/Map_Greybox.unity";
         private const string NpcTestScenePath = "Assets/_Project/Scenes/Pnj_v0.unity";
         private const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/Player_Base.prefab";
-        private const string NpcPrefabPath = NpcAssetSync.NpcPrefabPath;
+        private const string NpcPrefabPath = "Assets/_Project/Prefabs/Npc/Npc_v0.prefab";
         private const string DefaultPrefabObjectsPath = "Assets/DefaultPrefabObjects.asset";
         private const string MapNavMeshFolderParent = "Assets/_Project/Scenes/Maps";
         private const string MapNavMeshFolderName = "Map_Greybox";
@@ -70,7 +70,6 @@ namespace Anachronism.Editor
                 return;
             }
 
-            NpcAssetSync.Sync();
             NetworkObject player = AssetDatabase.LoadAssetAtPath<NetworkObject>(PlayerPrefabPath);
             NetworkObject npc = AssetDatabase.LoadAssetAtPath<NetworkObject>(NpcPrefabPath);
             if (player == null || npc == null)
