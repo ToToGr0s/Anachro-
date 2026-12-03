@@ -14,14 +14,14 @@ namespace Anachronism.Editor
         private void OnSceneGUI()
         {
             var zone = (NpcInterestZone)target;
-            var settings = new SerializedObject(zone);
-            bool isCircle = settings.FindProperty("_shape").enumValueIndex == (int)NpcInterestShape.Circle;
+            serializedObject.Update();
+            bool isCircle = serializedObject.FindProperty("_shape").enumValueIndex == (int)NpcInterestShape.Circle;
 
             using (new Handles.DrawingScope(Matrix4x4.TRS(zone.transform.position, zone.transform.rotation, Vector3.one)))
             {
                 if (isCircle)
                 {
-                    SerializedProperty radius = settings.FindProperty("_radius");
+                    SerializedProperty radius = serializedObject.FindProperty("_radius");
                     _circleHandle.center = Vector3.zero;
                     _circleHandle.radius = radius.floatValue;
                     EditorGUI.BeginChangeCheck();
@@ -29,12 +29,11 @@ namespace Anachronism.Editor
                     if (!EditorGUI.EndChangeCheck())
                         return;
 
-                    Undo.RecordObject(zone, "Resize NPC interest zone");
                     radius.floatValue = _circleHandle.radius;
                 }
                 else
                 {
-                    SerializedProperty size = settings.FindProperty("_size");
+                    SerializedProperty size = serializedObject.FindProperty("_size");
                     _boxHandle.center = Vector3.zero;
                     _boxHandle.size = new Vector3(size.vector2Value.x, 0f, size.vector2Value.y);
                     EditorGUI.BeginChangeCheck();
@@ -42,12 +41,13 @@ namespace Anachronism.Editor
                     if (!EditorGUI.EndChangeCheck())
                         return;
 
-                    Undo.RecordObjects(new Object[] { zone, zone.transform }, "Resize NPC interest zone");
+                    // The transform is not part of serializedObject: its move needs its own undo record.
+                    Undo.RecordObject(zone.transform, "Resize NPC interest zone");
                     zone.transform.position += zone.transform.rotation * _boxHandle.center;
                     size.vector2Value = new Vector2(_boxHandle.size.x, _boxHandle.size.z);
                 }
 
-                settings.ApplyModifiedProperties();
+                serializedObject.ApplyModifiedProperties();
             }
         }
     }

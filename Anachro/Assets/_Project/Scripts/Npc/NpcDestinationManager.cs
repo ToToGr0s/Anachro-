@@ -54,13 +54,27 @@ namespace Anachronism.Npc
         // Spot held by each NPC heading to or standing at an interest zone: two NPCs never share a spot.
         private readonly Dictionary<NpcAgent, SpotClaim> _spotClaims = new();
         private MatchManager _match;
-        // Per interest zone, created once in CollectZones: who stands there and when they all leave.
+        // Per interest zone, created once in CollectZones: claimed spots, who stands there and when they all leave.
         private readonly Dictionary<NpcInterestZone, ZoneStay> _zoneStays = new();
 
         private sealed class ZoneStay
         {
+            public ZoneStay(int spotCount)
+            {
+                Taken = new bool[spotCount];
+            }
+
+            public readonly bool[] Taken;
             public readonly List<NpcAgent> Standing = new();
+            public int Claimed;
             public float EndTime;
+
+            public void Reset()
+            {
+                Array.Clear(Taken, 0, Taken.Length);
+                Standing.Clear();
+                Claimed = 0;
+            }
         }
 
         private readonly struct SpotClaim
@@ -136,7 +150,7 @@ namespace Anachronism.Npc
             _zones = zones.ToArray();
             _zoneStays.Clear();
             foreach (NpcInterestZone zone in _zones)
-                _zoneStays[zone] = new ZoneStay();
+                _zoneStays[zone] = new ZoneStay(zone.SpotCount);
         }
 
         // ---------- Spawn ----------
@@ -155,6 +169,7 @@ namespace Anachronism.Npc
         }
 
         // The map loads while the host is still alone: the crowd is resized once everyone is in the game.
+        // TODO (Olivier) : on "Replay" the players are already on the map, so new NPCs pop in front of them. Spawn them out of sight once the spawn method is reworked.
         private void AdjustCount()
         {
             int target = TargetCount();
@@ -271,7 +286,7 @@ namespace Anachronism.Npc
             _npcs.Clear();
             _spotClaims.Clear();
             foreach (ZoneStay stay in _zoneStays.Values)
-                stay.Standing.Clear();
+                stay.Reset();
             _groups.Clear();
             SpawnAll();
         }
@@ -312,7 +327,7 @@ namespace Anachronism.Npc
                 Dissolve(npc.Group);
             _npcs.Remove(npc);
             LeaveZone(npc);
-            _spotClaims.Remove(npc);
+            ReleaseSpot(npc);
             _offNavMeshWarned.Remove(npc);
             if (IsOnline)
                 _networkManager.ServerManager.Despawn(npc.Body.gameObject);
@@ -344,7 +359,7 @@ namespace Anachronism.Npc
                 {
                     _offNavMeshWarned.Remove(npc);
                     LeaveZone(npc);
-                    _spotClaims.Remove(npc);
+                    ReleaseSpot(npc);
                     _npcs.RemoveAt(i--);
                     continue;
                 }
@@ -379,7 +394,11 @@ namespace Anachronism.Npc
         {
             if (_groupSettings == null || !_spotClaims.TryGetValue(npc, out SpotClaim claim)
                 || !_zoneStays.TryGetValue(claim.Zone, out ZoneStay stay))
+            {
+                // Its spot was released on the way: nobody would ever end its stay.
+                npc.ReleaseHold();
                 return;
+            }
 
             stay.Standing.Add(npc);
             float duration = stay.Standing.Count == 1
@@ -504,8 +523,8 @@ namespace Anachronism.Npc
             NpcAgent follower = leader == first ? second : first;
             if (zone == null || !TryClaimSpot(leader, zone) || !TryClaimSpot(follower, zone))
             {
-                _spotClaims.Remove(leader);
-                _spotClaims.Remove(follower);
+                ReleaseSpot(leader);
+                ReleaseSpot(follower);
                 DelayGroupAttempt(first, second);
                 return;
             }
@@ -591,7 +610,7 @@ namespace Anachronism.Npc
 
         private void AssignNewDestination(NpcAgent npc)
         {
-            _spotClaims.Remove(npc);
+            ReleaseSpot(npc);
 
             if (_groupSettings != null && UnityEngine.Random.value < npc.Behaviour.Curiosity && TryVisitZone(npc))
                 return;
@@ -662,7 +681,11 @@ namespace Anachronism.Npc
                 if (!npc.Agent.CalculatePath(hit.position, _path) || _path.status != NavMeshPathStatus.PathComplete)
                     continue;
 
+                ReleaseSpot(npc);
                 _spotClaims[npc] = new SpotClaim(zone, index, hit.position);
+                ZoneStay stay = _zoneStays[zone];
+                stay.Taken[index] = true;
+                stay.Claimed++;
                 return true;
             }
             return false;
@@ -670,23 +693,24 @@ namespace Anachronism.Npc
 
         private int CountOccupants(NpcInterestZone zone)
         {
-            int count = 0;
-            foreach (SpotClaim claim in _spotClaims.Values)
-            {
-                if (claim.Zone == zone)
-                    count++;
-            }
-            return count;
+            return _zoneStays.TryGetValue(zone, out ZoneStay stay) ? stay.Claimed : 0;
         }
 
         private bool IsSpotTaken(NpcInterestZone zone, int index)
         {
-            foreach (SpotClaim claim in _spotClaims.Values)
+            return !_zoneStays.TryGetValue(zone, out ZoneStay stay) || index >= stay.Taken.Length || stay.Taken[index];
+        }
+
+        private void ReleaseSpot(NpcAgent npc)
+        {
+            if (!_spotClaims.Remove(npc, out SpotClaim claim))
+                return;
+
+            if (_zoneStays.TryGetValue(claim.Zone, out ZoneStay stay))
             {
-                if (claim.Zone == zone && claim.Index == index)
-                    return true;
+                stay.Taken[claim.Index] = false;
+                stay.Claimed--;
             }
-            return false;
         }
 
         private void AssignNextWaypoint(NpcAgent npc)

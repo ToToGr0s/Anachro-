@@ -8,6 +8,7 @@ namespace Anachronism.Npc
     /// </summary>
     public sealed class NpcInterestZone : MonoBehaviour
     {
+        private const float MinSize = 0.1f;
         private static readonly Color ZoneColor = new Color(0.3f, 0.9f, 0.4f);
 
         [Header("Shape")]
@@ -16,7 +17,7 @@ namespace Anachronism.Npc
         [Tooltip("Rectangle only: width (x) and length (y) of the zone, in meters. Usually the table or stall footprint.")]
         [SerializeField] private Vector2 _size = new Vector2(2f, 4f);
         [Tooltip("Circle only: radius of the zone, in meters.")]
-        [SerializeField, Min(0.1f)] private float _radius = 1.5f;
+        [SerializeField, Min(MinSize)] private float _radius = 1.5f;
         [Tooltip("How far outside the border the NPCs stand (m), so they stand next to the table, not in it.")]
         [SerializeField, Min(0f)] private float _borderOffset = 0.6f;
 
@@ -66,6 +67,11 @@ namespace Anachronism.Npc
                 return new Vector3(halfWidth - distance, 0f, -halfLength);
             distance -= width;
             return new Vector3(-halfWidth, 0f, -halfLength + Mathf.Min(distance, length));
+        }
+
+        private void OnValidate()
+        {
+            _size = Vector2.Max(_size, new Vector2(MinSize, MinSize));
         }
 
         private void OnDrawGizmos()
