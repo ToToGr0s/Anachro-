@@ -62,6 +62,11 @@ namespace Anachronism.Npc
         // Per interest zone, created once in CollectZones: claimed spots, who stands there and when they all leave.
         private readonly Dictionary<NpcInterestZone, ZoneStay> _zoneStays = new();
 
+        // States of a zone, read from Claimed (spots reserved) and the standing NPCs:
+        // - empty: nobody standing (some may be on their way);
+        // - waiting for latecomers: standing < Claimed, until the latecomer deadline (HasLatecomersOverdue drops them);
+        // - stay: everyone arrived, until the end time (alone wait or group duration);
+        // - leaving: IsOver, ReleaseAll sends everyone away together and the zone is empty again.
         private sealed class ZoneStay
         {
             private readonly bool[] _taken;
@@ -83,10 +88,15 @@ namespace Anachronism.Npc
                 {
                     _onNavMesh[i] = NavMesh.SamplePosition(zone.GetSpot(i), out NavMeshHit hit, sampleRadius, NavMesh.AllAreas);
                     _spots[i] = hit.position;
+                    if (_onNavMesh[i])
+                        ValidSpotCount++;
                 }
             }
 
             public int SpotCount => _taken.Length;
+
+            // Spots on the NavMesh: the only ones an NPC can stand on.
+            public int ValidSpotCount { get; }
 
             public int Claimed { get; private set; }
 
@@ -245,7 +255,9 @@ namespace Anachronism.Npc
 
         // The map loads while the host is still alone: the crowd is resized once everyone is in the game, at the start
         // of each round. It then stays fixed for the round: a player who leaves does not remove NPCs.
-        // Players may already see the map ("Replay"): NPCs appear and disappear away from them.
+        // Players may already see the map ("Replay"): NPCs appear and disappear away from them. NPCs to remove that
+        // are near a player stay until a later round, so the crowd may be a bit larger than the target for a round.
+        // TODO (Olivier) : rework the spawn method (O03), today random NavMesh points away from the players.
         private void AdjustCount()
         {
             for (int i = _npcs.Count - 1; i >= 0; i--)
@@ -253,6 +265,9 @@ namespace Anachronism.Npc
                 if (_npcs[i] == null)
                     ForgetDestroyed(i);
             }
+
+            if (_zones.Length == 0)
+                CollectZones();
 
             CollectPlayerPositions();
             int target = TargetCount();
@@ -267,8 +282,6 @@ namespace Anachronism.Npc
                 if (IsFarFromPlayers(_npcs[i].Body.position))
                     Despawn(_npcs[i]);
             }
-            for (int i = _npcs.Count - 1; i >= target; i--)
-                Despawn(_npcs[i]);
 
             _playerPositions.Clear();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -877,7 +890,7 @@ namespace Anachronism.Npc
 
         // Everyone at a table forms one group: never more than its spots, nor than the max group size.
         private int ZoneCapacity(ZoneStay stay) =>
-            _groupSettings == null ? stay.SpotCount : Mathf.Min(stay.SpotCount, _groupSettings.MaxGroupSize);
+            _groupSettings == null ? stay.ValidSpotCount : Mathf.Min(stay.ValidSpotCount, _groupSettings.MaxGroupSize);
 
         // A group needs a spot for a member: if the table is full and holds a single NPC that is not part of
         // a group, that NPC leaves and the member takes its place. A table already holding a group is left alone.
@@ -887,6 +900,7 @@ namespace Anachronism.Npc
                 return true;
 
             NpcAgent lone = null;
+            Vector3 loneSpot = default;
             foreach (KeyValuePair<NpcAgent, SpotClaim> pair in _spotClaims)
             {
                 NpcAgent other = pair.Key;
@@ -895,8 +909,10 @@ namespace Anachronism.Npc
                 if (lone != null || other.IsInGroup)
                     return false;
                 lone = other;
+                loneSpot = pair.Value.Position;
             }
-            if (lone == null)
+            // Only chase it away if the member can reach the spot it frees.
+            if (lone == null || !npc.Agent.CalculatePath(loneSpot, _path) || _path.status != NavMeshPathStatus.PathComplete)
                 return false;
 
             // Its spot is freed and taken before it picks a new destination, so it cannot pick that table again.
