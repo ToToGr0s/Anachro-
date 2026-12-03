@@ -50,6 +50,7 @@ namespace Anachronism.Gameplay
             if (_validMaterial == null || _invalidMaterial == null)
             {
                 Debug.LogError("PlacementGhost : materiau vert ou rouge manquant.", this);
+                enabled = false;
                 return;
             }
 
@@ -67,6 +68,10 @@ namespace Anachronism.Gameplay
 
         public void Show(AnachronismDefinition definition)
         {
+            // Composant eteint par Awake (materiaux manquants) : pas d'apercu plutot que des materiaux vides.
+            if (!enabled)
+                return;
+
             if (definition == null || definition.Mesh == null)
             {
                 Hide();

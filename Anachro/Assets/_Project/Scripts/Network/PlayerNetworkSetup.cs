@@ -58,7 +58,7 @@ namespace Anachronism.Network
         /// <summary>Côté serveur : l'avatar est au bureau (T19). Évite de renvoyer un joueur là où il est déjà.</summary>
         public bool IsInOfficeServer { get; private set; }
 
-        // Ajout (Célian) : capture appliquée sur cette machine, chez tout le monde (effet de disparition, CapturedVanish).
+        // Capture appliquée sur cette machine, chez tout le monde : effet de disparition (CapturedVanish).
         public event Action<bool> CapturedChanged;
 
         private void Awake()

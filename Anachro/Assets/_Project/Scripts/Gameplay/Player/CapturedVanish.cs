@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Anachronism.Network;
 using UnityEngine;
 
@@ -12,7 +13,8 @@ namespace Anachronism.Gameplay
         [SerializeField] private GameplayTuning _tuning;
         [SerializeField] private CapsuleCollider _capsule;
 
-        private Renderer[] _hiddenRenderers;
+        // Seulement ceux qu'on a éteints : un rendu déjà caché (trait du tir, fantôme de pose) doit le rester après la libération.
+        private readonly List<Renderer> _hiddenRenderers = new List<Renderer>();
         private Coroutine _vanish;
 
         private void Awake()
@@ -26,12 +28,14 @@ namespace Anachronism.Gameplay
 
         private void OnEnable()
         {
-            _setup.CapturedChanged += OnCapturedChanged;
+            if (_setup != null)
+                _setup.CapturedChanged += OnCapturedChanged;
         }
 
         private void OnDisable()
         {
-            _setup.CapturedChanged -= OnCapturedChanged;
+            if (_setup != null)
+                _setup.CapturedChanged -= OnCapturedChanged;
             Show();
         }
 
@@ -53,9 +57,13 @@ namespace Anachronism.Gameplay
         {
             yield return new WaitForSeconds(_tuning.CapturedVanishDelay);
             // Lu au moment de cacher, pas dans Awake : le modèle (skin) peut avoir changé depuis le spawn.
-            _hiddenRenderers = GetComponentsInChildren<Renderer>();
-            foreach (Renderer hidden in _hiddenRenderers)
-                hidden.enabled = false;
+            foreach (Renderer shown in GetComponentsInChildren<Renderer>())
+            {
+                if (!shown.enabled)
+                    continue;
+                shown.enabled = false;
+                _hiddenRenderers.Add(shown);
+            }
             _capsule.enabled = false;
             _vanish = null;
         }
@@ -68,15 +76,12 @@ namespace Anachronism.Gameplay
                 _vanish = null;
             }
 
-            if (_hiddenRenderers != null)
+            foreach (Renderer hidden in _hiddenRenderers)
             {
-                foreach (Renderer hidden in _hiddenRenderers)
-                {
-                    if (hidden != null)
-                        hidden.enabled = true;
-                }
-                _hiddenRenderers = null;
+                if (hidden != null)
+                    hidden.enabled = true;
             }
+            _hiddenRenderers.Clear();
 
             if (_capsule != null)
                 _capsule.enabled = true;

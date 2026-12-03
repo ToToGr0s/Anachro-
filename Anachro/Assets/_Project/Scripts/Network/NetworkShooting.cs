@@ -27,7 +27,7 @@ namespace Anachronism.Network
         // Côté serveur : premier tick où ce joueur peut de nouveau tirer.
         private uint _nextShotTick;
         private ObjectSpawner _objects;
-        // Ajout (Célian) : gestionnaire des PNJ, pour retirer un PNJ touché.
+        // Gestionnaire des PNJ de la map, pour retirer un PNJ touché.
         private NpcDestinationManager _npcs;
         // Créé une fois : un délégué recréé à chaque tir allouerait.
         private Func<Collider, bool> _isCapturedVillain;
@@ -176,10 +176,9 @@ namespace Anachronism.Network
         private void FlashHit(Collider hit)
         {
             NetworkObject target = hit.GetComponentInParent<NetworkObject>();
-            // Ajout (Célian) : un fugitif touché est capturé dans la foulée : pas de clignotement rouge, seulement la stase
-            // puis la disparition (CapturedVanish). Tout le monde voit la capture, sauter le flash ne trahit donc rien.
-            MatchManager match = MatchManager.Instance;
-            if (target != null && target.Owner.IsValid && match != null && match.IsActiveVillainServer(target.Owner))
+            // Un fugitif qui va être capturé (mêmes conditions que MatchManager.CaptureVillain) ne clignote pas : il passe
+            // directement à la stase puis disparaît (CapturedVanish). Tout le monde voit la capture : sauter le flash ne trahit rien.
+            if (target != null && WillBeCaptured(target.Owner))
                 return;
             HitFlash flash = target != null ? target.GetComponentInChildren<HitFlash>(true) : null;
             if (flash != null)
@@ -188,14 +187,28 @@ namespace Anachronism.Network
                 Debug.LogWarning($"[NetworkShooting] {hit.name} touché sans HitFlash : lancer Anachro > Setup > Brancher visibilité, objet tenu, cartes et panel F5.", hit);
         }
 
-        // Ajout (Célian) : le PNJ touché disparaît chez tout le monde une fois son clignotement fini.
+        [Server]
+        private bool WillBeCaptured(NetworkConnection owner)
+        {
+            MatchManager match = MatchManager.Instance;
+            return owner.IsValid && match != null
+                && (match.Phase == GamePhase.Searching || match.Phase == GamePhase.LastChance)
+                && match.IsActiveVillainServer(owner);
+        }
+
+        // Le PNJ touché disparaît chez tout le monde une fois son clignotement fini.
         [Server]
         private void DespawnNpcAfterFlash(Collider hit)
         {
             NetworkObject target = hit.GetComponentInParent<NetworkObject>();
             NpcAgent npc = target != null ? target.GetComponentInChildren<NpcAgent>() : null;
-            if (npc == null || _npcs == null)
+            if (npc == null)
                 return;
+            if (_npcs == null)
+            {
+                Debug.LogWarning($"[NetworkShooting] Pas de NpcDestinationManager dans la map : {hit.name} touché reste en place.", hit);
+                return;
+            }
 
             // Coupé tout de suite côté serveur : un second tir pendant le clignotement ne recompterait pas la pénalité.
             hit.enabled = false;
