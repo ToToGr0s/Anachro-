@@ -134,6 +134,9 @@ namespace Anachronism.Gameplay
             if (Current == this)
                 Current = null;
             Disabled?.Invoke(this);
+            // Outil eteint (changement de role, capture, fin de partie) : le fantome ne reste pas affiche dans le decor.
+            if (_ghost != null)
+                _ghost.Hide();
 
             if (!_isPlacing)
                 return;
@@ -179,11 +182,12 @@ namespace Anachronism.Gameplay
             // Poser sur un objet deja pose est refuse par PlacementSpace.Check (il ne compte pas comme appui), donc aussi par le serveur.
             _isTargetValid = PlacementRules.IsValid(_currentRequest, item.AllowedSurfaces, view.position, _tuning, out _)
                 && PlacementSpace.Check(_currentRequest, item.Dimensions, _tuning, view.position, _tuning.PlacementMask, _tuning.PlacedObjectsMask, out _);
-            _ghost.transform.SetPositionAndRotation(
+            // Show avant MoveTo : a l'apparition, le fantome part directement du point vise au lieu d'y glisser.
+            _ghost.Show(item);
+            _ghost.SetValid(_isTargetValid);
+            _ghost.MoveTo(
                 PlacementRules.PositionFor(hit.point, hit.normal, item.Dimensions, _tuning),
                 PlacementRules.RotationFor(hit.normal, _tuning));
-            _ghost.SetValid(_isTargetValid);
-            _ghost.Show(item);
         }
 
         // step > 0 : taille suivante, step < 0 : precedente. On boucle : apres Gros, retour a Petit.
