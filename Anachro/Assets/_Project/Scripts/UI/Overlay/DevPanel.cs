@@ -126,6 +126,9 @@ namespace Anachronism.UI
                 GameMenuState.SetDevPanelOpen(false);
             }
 
+            if (isHost && keyboard != null && keyboard.f7Key.wasPressedThisFrame)
+                DebugPause.TryToggle();
+
             if (_isTuningDirty && Time.unscaledTime >= _nextBroadcastTime)
             {
                 _isTuningDirty = false;
@@ -154,7 +157,8 @@ namespace Anachronism.UI
 
         private void OnGUI()
         {
-            if (!_isOpen)
+            bool isPaused = DebugPause.IsPaused;
+            if (!_isOpen && !isPaused)
                 return;
 
             if (_wrapStyle == null)
@@ -163,6 +167,12 @@ namespace Anachronism.UI
             // Lisible en 1280×720 comme en 1920×1080.
             float scale = Mathf.Max(1f, Screen.height / 900f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            // Chez tout le monde : un client doit savoir que les PNJ et le chrono sont arrêtés exprès.
+            if (isPaused)
+                DrawPauseBanner(Screen.width / scale);
+            if (!_isOpen)
+                return;
+
             float height = Screen.height / scale - 20f;
 
             GUILayout.BeginArea(new Rect(10f, 10f, Width, height), GUI.skin.box);
@@ -178,6 +188,17 @@ namespace Anachronism.UI
             }
 
             GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
+        private void DrawPauseBanner(float screenWidth)
+        {
+            const float bannerWidth = 360f;
+            string text = HostTools.IsHost
+                ? "<b>PAUSE DEBUG</b> — PNJ, chrono et barre arrêtés (F7 pour reprendre)"
+                : "<b>PAUSE DEBUG</b> — l'hôte a arrêté PNJ, chrono et barre";
+            GUILayout.BeginArea(new Rect((screenWidth - bannerWidth) * 0.5f, 10f, bannerWidth, 50f), GUI.skin.box);
+            GUILayout.Label(text, _wrapStyle);
             GUILayout.EndArea();
         }
 
