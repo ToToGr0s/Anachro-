@@ -27,6 +27,9 @@ namespace Anachronism.Network
         // 0 = rien, sinon id du registre + 1.
         private readonly SyncVar<byte> _itemId = new SyncVar<byte>();
 
+        /// <summary>Part des PNJ qui tiennent un objet (GameplayTuning), lue par la foule pour répartir les objets.</summary>
+        public float CarrierRatio => _tuning != null ? _tuning.CarrierRatio : 0f;
+
         private void Awake()
         {
             _itemId.OnChange += OnItemIdChange;
@@ -37,9 +40,10 @@ namespace Anachronism.Network
             _itemId.OnChange -= OnItemIdChange;
         }
 
-        public override void OnStartServer()
+        // Vidé à l'arrêt, pas au démarrage : NetworkNpc pose l'objet dans son OnStartServer, appelé avant celui-ci.
+        public override void OnStopServer()
         {
-            base.OnStartServer();
+            base.OnStopServer();
             // Avec le pool, l'instance peut resservir : elle repart les mains vides.
             _itemId.Value = 0;
         }
@@ -63,11 +67,11 @@ namespace Anachronism.Network
                 _placer.HeldItemChanged -= OnPlacerHeldItemChanged;
         }
 
-        /// <summary>PNJ : appelé par NetworkNpc au spawn. Une partie d'entre eux tient un objet de l'époque de la map.</summary>
+        /// <summary>PNJ : appelé par NetworkNpc au spawn, pour les PNJ que la foule a désignés porteurs (NpcCrowd).</summary>
         [Server]
-        public void PickRandomPeriodItemServer()
+        public void GiveRandomPeriodItemServer()
         {
-            if (_tuning == null || _era == null || _era.SpawnedObjects.Count == 0 || Random.value >= _tuning.CarrierRatio)
+            if (_era == null || _era.SpawnedObjects.Count == 0)
                 return;
 
             AnachronismDefinition definition = _era.SpawnedObjects[Random.Range(0, _era.SpawnedObjects.Count)];

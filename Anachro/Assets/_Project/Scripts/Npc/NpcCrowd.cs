@@ -11,6 +11,8 @@ namespace Anachronism.Npc
     internal sealed class NpcCrowd
     {
         private readonly List<NpcAgent> _npcs = new();
+        // NPCs spawned holding an item (NetworkNpc.SetSpawnItem).
+        private readonly HashSet<NpcAgent> _carriers = new();
         private readonly NpcSpawner _spawner;
         private readonly NpcCrowdSettings _settings;
         private readonly Object _logContext;
@@ -78,24 +80,32 @@ namespace Anachronism.Npc
         {
             NpcAgent npc = _npcs[index];
             _npcs.RemoveAt(index);
+            _carriers.Remove(npc);
             Removed?.Invoke(npc);
         }
 
+        // Exactly the set share of the crowd holds an item (rounded to the nearest): the first NPCs spawned get one
+        // until the count is reached. Spawn points and skins are random, so these are random NPCs for the players.
         private void SpawnUpTo(int target)
         {
+            int carrierTarget = Mathf.FloorToInt(target * _spawner.CarrierRatio + 0.5f);
             while (_npcs.Count < target)
             {
-                NpcAgent npc = _spawner.Spawn();
+                bool holdsItem = _carriers.Count < carrierTarget;
+                NpcAgent npc = _spawner.Spawn(holdsItem);
                 // Profile not usable: already reported by the spawner, no point trying again.
                 if (npc == null)
                     return;
                 _npcs.Add(npc);
+                if (holdsItem)
+                    _carriers.Add(npc);
             }
         }
 
         private void Despawn(NpcAgent npc)
         {
             _npcs.Remove(npc);
+            _carriers.Remove(npc);
             Removed?.Invoke(npc);
             _spawner.Remove(npc);
         }
