@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Concentus;
+using Concentus.Enums;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Transporting;
@@ -9,8 +11,8 @@ using UnityEngine.InputSystem;
 namespace Anachronism.Network
 {
     /// <summary>
-    /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), envoyée à l'hôte en
-    /// PCM 16 bits 16 kHz, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
+    /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), compressée en Opus
+    /// 16 kHz (Concentus, C# pur), envoyée à l'hôte, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
     /// Aucun indicateur de parole (règle réseau 9). Réglages (MicDevice, OutputVolume, IsPushToTalk) exposés pour l'UI.
     /// </summary>
     public sealed class ProximityVoice : NetworkBehaviour
@@ -19,12 +21,24 @@ namespace Anachronism.Network
         private const string MicDevicePrefKey = "Anachro.Voice.MicDevice";
         private const string VolumePrefKey = "Anachro.Voice.Volume";
         // Bornes de la RPC (toute RPC client → serveur est hostile) : taille d'un paquet et cadence.
-        private const int MaxPacketBytes = 8192;
-        private const int MaxUnreliableBytes = 1000;
-        private const float MaxPacketsPerSecond = 30f;
-        // Envoi groupé : 20 paquets par seconde pour limiter le délai (~50 ms de buffering).
+        // Sous la limite du canal non fiable : un paquet perdu ne bloque jamais les suivants (pas de renvoi).
+        private const int MaxPacketBytes = 1000;
+        // Une trame Opus par paquet : 50 paquets/s en parole continue, marge pour les rafales après une image lente.
+        private const float MaxPacketsPerSecond = 75f;
+        // Le micro est relu 20 fois par seconde ; les trames complètes partent aussitôt.
         private const float SendInterval = 0.05f;
         private const int CaptureRate = 16000;
+        // Trame Opus de 20 ms : la taille standard pour la voix, ~60 octets à 24 kbit/s (contre 640 en PCM brut).
+        private const int OpusFrameSamples = CaptureRate / 50;
+        private const int OpusBitrate = 24000;
+        // Concentus est du C# pur : complexité moyenne pour ne pas charger le thread principal.
+        private const int OpusComplexity = 5;
+        // Sortie du décodeur : la trame Opus la plus longue (60 ms) ; au-delà le paquet est rejeté.
+        private const int MaxDecodedSamples = CaptureRate * 60 / 1000;
+        // Au-delà, le retard de capture (image lente) est jeté plutôt qu'envoyé en retard.
+        private const int MaxSendBacklogSamples = CaptureRate / 10;
+        // Retard toléré côté écoute en plus du bloc que lit Unity ; le surplus est jeté pour rattraper le direct.
+        private const int MaxPlaybackLagSamples = CaptureRate / 10;
         private const int MicLoopLengthSec = 1;
         private const float VoiceActivationThreshold = 0.01f;
 
@@ -42,6 +56,9 @@ namespace Anachronism.Network
         private float[] _clipBuffer;
         private byte[] _sendBuffer;
         private float _nextSendTime;
+        private IOpusEncoder _encoder;
+        private float[] _frameBuffer;
+        private int _frameFill;
 
         // Relay (server)
         private float _packetBudget = MaxPacketsPerSecond;
@@ -53,6 +70,8 @@ namespace Anachronism.Network
         private float[] _ring;
         private int _ringRead;
         private int _ringCount;
+        private IOpusDecoder _decoder;
+        private float[] _decodeBuffer;
 
         /// <summary>Préférence du joueur (menu options d'Olivier, O10) : vrai = parler en maintenant V, faux = activation vocale.</summary>
         public static bool IsPushToTalk
@@ -134,6 +153,12 @@ namespace Anachronism.Network
             _micReadPos = 0;
             _clipBuffer = new float[CaptureRate * MicLoopLengthSec];
             _sendBuffer = new byte[MaxPacketBytes];
+            _frameBuffer = new float[OpusFrameSamples];
+            _frameFill = 0;
+            _encoder = OpusCodecFactory.CreateEncoder(CaptureRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
+            _encoder.Bitrate = OpusBitrate;
+            _encoder.Complexity = OpusComplexity;
+            _encoder.SignalType = OpusSignal.OPUS_SIGNAL_VOICE;
         }
 
         private void StopCapture()
@@ -174,7 +199,12 @@ namespace Anachronism.Network
             Keyboard keyboard = Keyboard.current;
             bool wantsToTalk = !IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
             if (!wantsToTalk)
+            {
+                // À l'appui sur V, partir du présent : ce qui a été dit avant ne s'ajoute pas en retard.
+                _micReadPos = Microphone.GetPosition(_activeMicDevice);
+                _frameFill = 0;
                 return;
+            }
 
             if (Time.unscaledTime < _nextSendTime)
                 return;
@@ -203,30 +233,32 @@ namespace Anachronism.Network
                 if (peak < VoiceActivationThreshold)
                 {
                     _micReadPos = micPos;
+                    _frameFill = 0;
                     return;
                 }
             }
 
             // Si trop d'échantillons accumulés (saccade), garder les plus récents.
-            int maxSamples = MaxPacketBytes / 2;
             int startOffset = 0;
-            if (samplesToRead > maxSamples)
+            if (samplesToRead > MaxSendBacklogSamples)
             {
-                startOffset = samplesToRead - maxSamples;
-                samplesToRead = maxSamples;
+                startOffset = samplesToRead - MaxSendBacklogSamples;
+                samplesToRead = MaxSendBacklogSamples;
             }
 
-            int byteCount = samplesToRead * 2;
+            // Une trame Opus de 20 ms par paquet ; le reste attend l'envoi suivant.
             for (int i = 0; i < samplesToRead; i++)
             {
-                float sample = _clipBuffer[(_micReadPos + startOffset + i) % totalSamples];
-                short pcm = (short)(Mathf.Clamp(sample, -1f, 1f) * 32767f);
-                _sendBuffer[i * 2] = (byte)(pcm & 0xFF);
-                _sendBuffer[i * 2 + 1] = (byte)((pcm >> 8) & 0xFF);
+                _frameBuffer[_frameFill++] = Mathf.Clamp(_clipBuffer[(_micReadPos + startOffset + i) % totalSamples], -1f, 1f);
+                if (_frameFill < OpusFrameSamples)
+                    continue;
+
+                _frameFill = 0;
+                int bytes = _encoder.Encode(_frameBuffer, OpusFrameSamples, _sendBuffer, _sendBuffer.Length);
+                if (bytes > 0)
+                    VoiceServerRpc(new ArraySegment<byte>(_sendBuffer, 0, bytes));
             }
             _micReadPos = micPos;
-
-            VoiceServerRpc(new ArraySegment<byte>(_sendBuffer, 0, byteCount), ChannelFor(byteCount));
         }
 
         // RequireOwnership (par défaut) : on ne parle qu'avec sa propre voix. Taille et cadence bornées.
@@ -269,26 +301,35 @@ namespace Anachronism.Network
                         continue;
                 }
 
-                origin.TargetPlayVoice(listenerConnection, data, ChannelFor(data.Count));
+                origin.TargetPlayVoice(listenerConnection, data);
             }
         }
 
         [TargetRpc]
         private void TargetPlayVoice(NetworkConnection listener, ArraySegment<byte> data, Channel channel = Channel.Unreliable)
         {
-            if (_ring == null || data.Count < 2)
+            if (_ring == null || _decoder == null || data.Count == 0)
                 return;
 
-            // PCM 16 bits mono, petit-boutiste. Tampon plein (retard qui s'accumule) : les plus vieux échantillons sautent.
-            int samples = data.Count / 2;
+            // L'hôte ne relit pas l'Opus : un client modifié peut envoyer n'importe quoi, le décodeur ne doit pas planter.
+            int samples;
+            try
+            {
+                samples = _decoder.Decode(new ReadOnlySpan<byte>(data.Array, data.Offset, data.Count), _decodeBuffer,
+                    _decodeBuffer.Length, false);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+
+            // Tampon plein (retard qui s'accumule) : les plus vieux échantillons sautent.
             lock (_ringLock)
             {
                 for (int i = 0; i < samples; i++)
                 {
-                    int offset = data.Offset + i * 2;
-                    float sample = (short)(data.Array[offset] | (data.Array[offset + 1] << 8)) / 32768f;
                     int write = (_ringRead + _ringCount) % _ring.Length;
-                    _ring[write] = sample;
+                    _ring[write] = _decodeBuffer[i];
                     if (_ringCount < _ring.Length)
                         _ringCount++;
                     else
@@ -301,14 +342,14 @@ namespace Anachronism.Network
         // Sans MatchManager (test rapide en éditeur), la voix reste active.
         private static bool IsVoiceMuted(MatchManager match) => match != null && match.Phase == GamePhase.Lobby;
 
-        private static Channel ChannelFor(int bytes) => bytes <= MaxUnreliableBytes ? Channel.Unreliable : Channel.Reliable;
-
         private void StartPlayback()
         {
             if (_audioSource == null)
                 return;
 
             _ring = new float[CaptureRate];
+            _decoder = OpusCodecFactory.CreateDecoder(CaptureRate, 1);
+            _decodeBuffer = new float[MaxDecodedSamples];
 
             MatchManager match = MatchManager.Instance;
             _audioSource.maxDistance = match != null ? match.VoiceRange : MatchPresetTable.DefaultVoiceRange;
@@ -323,6 +364,15 @@ namespace Anachronism.Network
         {
             lock (_ringLock)
             {
+                // Retard accumulé (rafale réseau, image lente) : on saute les plus vieux échantillons pour revenir au direct.
+                // Mesuré par rapport au bloc demandé, dont Unity choisit la taille.
+                int excess = _ringCount - (data.Length + MaxPlaybackLagSamples);
+                if (excess > 0)
+                {
+                    _ringRead = (_ringRead + excess) % _ring.Length;
+                    _ringCount -= excess;
+                }
+
                 for (int i = 0; i < data.Length; i++)
                 {
                     if (_ringCount > 0)
