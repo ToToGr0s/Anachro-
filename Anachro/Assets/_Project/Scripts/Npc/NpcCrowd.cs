@@ -98,12 +98,13 @@ namespace Anachronism.Npc
             while (_npcs.Count < target)
             {
                 bool holdsItem = _carriers.Count < carrierTarget;
-                NpcAgent npc = _spawner.Spawn(holdsItem);
+                NpcAgent npc = _spawner.Spawn(holdsItem, out bool hasItem);
                 // Profile not usable: already reported by the spawner, no point trying again.
                 if (npc == null)
                     return;
                 _npcs.Add(npc);
-                if (holdsItem)
+                // Only NPCs that really got an item count (none offline, or if the era has no item to give).
+                if (hasItem)
                     _carriers.Add(npc);
             }
         }

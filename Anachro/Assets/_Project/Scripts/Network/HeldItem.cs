@@ -68,15 +68,19 @@ namespace Anachronism.Network
         }
 
         /// <summary>PNJ : appelé par NetworkNpc au spawn, pour les PNJ que la foule a désignés porteurs (NpcCrowd).</summary>
+        /// <returns>False si aucun objet n'a pu être donné : la foule ne le compte pas comme porteur.</returns>
         [Server]
-        public void GiveRandomPeriodItemServer()
+        public bool GiveRandomPeriodItemServer()
         {
             if (_era == null || _era.SpawnedObjects.Count == 0)
-                return;
+                return false;
 
             AnachronismDefinition definition = _era.SpawnedObjects[Random.Range(0, _era.SpawnedObjects.Count)];
-            if (definition != null && _registry != null && _registry.TryGetId(definition, out byte id) && id < byte.MaxValue)
-                _itemId.Value = (byte)(id + 1);
+            if (definition == null || _registry == null || !_registry.TryGetId(definition, out byte id) || id >= byte.MaxValue)
+                return false;
+
+            _itemId.Value = (byte)(id + 1);
+            return true;
         }
 
         private void OnPlacerHeldItemChanged(AnachronismDefinition definition)

@@ -64,8 +64,10 @@ namespace Anachronism.Npc
 
         private float MinSqrDistance => _crowdSettings.MinDistanceFromPlayers * _crowdSettings.MinDistanceFromPlayers;
 
-        public NpcAgent Spawn(bool holdsItem)
+        // hasItem: the NPC really got an item (online only, and the era must have items to give).
+        public NpcAgent Spawn(bool holdsItem, out bool hasItem)
         {
+            hasItem = false;
             if (!_canSpawn)
                 return null;
 
@@ -91,6 +93,8 @@ namespace Anachronism.Npc
                     networkNpc.SetSpawnItem(holdsItem);
                 }
                 _network.ServerManager.Spawn(npc.Body.gameObject, null, _scene);
+                // Spawn runs OnStartServer right away: the item is already given or refused.
+                hasItem = networkNpc != null && networkNpc.HasItem;
             }
             return npc;
         }
