@@ -25,6 +25,9 @@ namespace Anachronism.Gameplay
         private readonly Dictionary<Collider, bool> _isPlayerCache = new Dictionary<Collider, bool>();
         // Au-delà, le cache est vidé (PNJ détruits, avatars repartis) : il se reremplit au fil des contacts.
         private const int MaxPlayerCacheSize = 128;
+        // Résultats des casts sur les personnages (plusieurs, pour écarter les triggers qui ne sont pas des corps).
+        private readonly RaycastHit[] _characterHits = new RaycastHit[16];
+        private bool _hasWarnedFullBuffer;
 
         private CapsuleCollider _capsule;
         // Décor : tout sauf la couche Character. Les personnages (joueurs, PNJ) sont testés à part : ils bloquent le
@@ -144,16 +147,43 @@ namespace Anachronism.Gameplay
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
             bool hasHit = Physics.CapsuleCast(bottom, top, Radius, direction, out hit, distance, _worldMask, QueryTriggerInteraction.Ignore);
 
-            // Personnages : obstacles comme le décor (on ne traverse ni joueur ni PNJ). Notre propre capsule n'est jamais
-            // touchée : un cast ignore ce qu'il chevauche au départ.
-            if (_characterMask != 0
-                && Physics.CapsuleCast(bottom, top, Radius, direction, out RaycastHit character, distance, _characterMask, QueryTriggerInteraction.Collide)
-                && (!hasHit || character.distance < hit.distance))
+            // Personnages : obstacles comme le décor (on ne traverse ni joueur ni PNJ). Plusieurs résultats, pour écarter
+            // ce qui n'est pas un corps (voir IsCharacterBody) sans masquer un vrai obstacle derrière.
+            if (_characterMask == 0)
+                return hasHit;
+
+            int count = Physics.CapsuleCastNonAlloc(bottom, top, Radius, direction, _characterHits, distance, _characterMask,
+                QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _characterHits.Length);
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit character = _characterHits[i];
+                // Déjà chevauché au départ (distance 0, point nul) : ignoré, comme le fait CapsuleCast. Notre propre
+                // capsule en fait partie.
+                if (character.distance <= 0f && character.point == Vector3.zero)
+                    continue;
+                if (character.collider == _capsule || !IsCharacterBody(character.collider))
+                    continue;
+                if (hasHit && character.distance >= hit.distance)
+                    continue;
+
                 hit = character;
                 hasHit = true;
             }
             return hasHit;
+        }
+
+        // Corps d'un personnage : un joueur (repère explicite) ou un PNJ (capsule pleine). Un autre trigger posé un jour
+        // sur la couche Character (zone, hitbox) ne doit pas bloquer le joueur.
+        private bool IsCharacterBody(Collider other) => !other.isTrigger || IsPlayer(other);
+
+        // Tampon plein : des personnages seraient ignorés en silence dans une foule. Signalé une seule fois.
+        private void WarnIfFull(int count, int capacity)
+        {
+            if (count < capacity || _hasWarnedFullBuffer)
+                return;
+            _hasWarnedFullBuffer = true;
+            Debug.LogWarning($"CharacterMovement: plus de {capacity} collisions autour du joueur, certaines sont ignorées.", this);
         }
 
         // Repère explicite d'un joueur : sa capsule porte PlayerNpcPusher (ajouté dans Awake sur tous les avatars, même
@@ -198,6 +228,7 @@ namespace Anachronism.Gameplay
             {
                 GetCapsule(position, out Vector3 bottom, out Vector3 top);
                 int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _worldMask, QueryTriggerInteraction.Ignore);
+                WarnIfFull(count, _overlaps.Length);
                 if (count == 0) return;
 
                 for (int i = 0; i < count; i++)
@@ -224,6 +255,7 @@ namespace Anachronism.Gameplay
 
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
             int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _overlaps.Length);
             for (int i = 0; i < count; i++)
             {
                 Collider other = _overlaps[i];
@@ -253,6 +285,7 @@ namespace Anachronism.Gameplay
 
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
             int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _overlaps.Length);
             for (int i = 0; i < count; i++)
             {
                 Collider other = _overlaps[i];

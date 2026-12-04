@@ -34,6 +34,15 @@ namespace Anachronism.Gameplay
         private static float _pendingMaxPush;
         private static int _appliedFrame = -1;
 
+        // Rechargement de domaine désactivé dans ce projet : sans ça, une poussée en attente survivrait d'un Play à l'autre.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            PendingPushes.Clear();
+            _pendingMaxPush = 0f;
+            _appliedFrame = -1;
+        }
+
         private CapsuleCollider _capsule;
         private PlayerControllerSettings _settings;
         private int _characterMask;
