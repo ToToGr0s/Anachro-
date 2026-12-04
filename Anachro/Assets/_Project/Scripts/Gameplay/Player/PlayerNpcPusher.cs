@@ -18,8 +18,14 @@ namespace Anachronism.Gameplay
     [RequireComponent(typeof(CapsuleCollider))]
     public class PlayerNpcPusher : MonoBehaviour
     {
+        private const float Epsilon = 0.0001f; // distance considérée comme nulle
+        // Vitesse restante (au carré, en part de la vitesse vers le joueur) sous laquelle le PNJ arrive « de face » :
+        // moins de 10 % de côté, on le tourne franchement sur le côté (voir SteerAround).
+        private const float HeadOnRatioSqr = 0.01f;
+        private const int NpcBufferSize = 32;
+
         // Large : foule dense autour du joueur. S'il est plein, des PNJ seraient ignorés : signalé une fois (voir Update).
-        private readonly Collider[] _overlaps = new Collider[32];
+        private readonly Collider[] _overlaps = new Collider[NpcBufferSize];
         // Agent de chaque PNJ déjà croisé : GetComponentInParent une seule fois par PNJ, pas à chaque image.
         private readonly Dictionary<Collider, NavMeshAgent> _agents = new Dictionary<Collider, NavMeshAgent>();
         private const int MaxAgentCacheSize = 256;
@@ -59,17 +65,23 @@ namespace Anachronism.Gameplay
         private void Awake()
         {
             _capsule = GetComponent<CapsuleCollider>();
-            // Mêmes réglages que le déplacement du joueur : pas de deuxième référence à brancher dans le prefab.
-            CharacterMovement movement = GetComponentInChildren<CharacterMovement>(true);
-            _settings = movement != null ? movement.Settings : null;
             int characterLayer = LayerMask.NameToLayer("Character");
-            if (_settings == null || characterLayer < 0)
+            if (characterLayer < 0)
             {
-                Debug.LogError("PlayerNpcPusher : CharacterMovement (réglages) ou couche « Character » introuvable, le joueur ne pousse pas les PNJ.", this);
+                Debug.LogError("PlayerNpcPusher : couche « Character » introuvable, le joueur ne pousse pas les PNJ.", this);
                 enabled = false;
                 return;
             }
             _characterMask = 1 << characterLayer;
+        }
+
+        /// <summary>Appelé par CharacterMovement juste après l'ajout : mêmes réglages que le déplacement du joueur, sans
+        /// référence à brancher dans le prefab ni recherche dans la hiérarchie. Sans réglages, rien n'est poussé.</summary>
+        public void Init(PlayerControllerSettings settings)
+        {
+            _settings = settings;
+            if (_settings == null)
+                Debug.LogError("PlayerNpcPusher : PlayerControllerSettings manquant, le joueur ne pousse pas les PNJ.", this);
         }
 
         // L'évitement des agents contourne aussi les obstacles du NavMesh : un premier écart, de loin. Obstacle mobile sans
@@ -92,7 +104,7 @@ namespace Anachronism.Gameplay
 
         private void Update()
         {
-            if (!RunsNpcs)
+            if (_settings == null || !RunsNpcs)
                 return;
 
             if (!_hasObstacle)
@@ -187,7 +199,7 @@ namespace Anachronism.Gameplay
                 return velocity;
 
             Vector3 slide = velocity + away * inward;
-            if (slide.sqrMagnitude >= inward * inward * 0.01f)
+            if (slide.sqrMagnitude >= inward * inward * HeadOnRatioSqr)
                 return slide;
 
             Vector3 side = Vector3.Cross(Vector3.up, away);
@@ -214,7 +226,7 @@ namespace Anachronism.Gameplay
             away.y = 0f;
             float distance = away.magnitude;
             gap = distance - playerRadius - npcRadius;
-            if (distance < 0.0001f)
+            if (distance < Epsilon)
                 return false;
 
             away /= distance;

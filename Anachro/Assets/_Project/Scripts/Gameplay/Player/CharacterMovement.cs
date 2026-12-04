@@ -18,15 +18,21 @@ namespace Anachronism.Gameplay
         private const float GroundProbeDistance = 0.06f; // en dessous de cette distance, on est "au sol"
         private const float MaxDeltaTime = 0.05f;        // evite de traverser le decor apres un gros lag
         private const int MaxSlideIterations = 4;
+        private const float Epsilon = 0.0001f;           // longueur (ou longueur au carre) consideree comme nulle
+        private const float MinStepRise = 0.01f;         // marche plus basse : pas la peine de soulever le joueur
+        // Deux joueurs qui se chevauchent s'ecartent chacun de cette part : a deux, ils se separent completement.
+        private const float PlayerSeparationShare = 0.5f;
+        private const int OverlapBufferSize = 16;
+        private const int CharacterHitBufferSize = 16;
 
         // Large : au milieu d'un groupe de PNJ, le sol pouvait sortir des 8 premiers et n'était plus repoussé.
-        private readonly Collider[] _overlaps = new Collider[16];
+        private readonly Collider[] _overlaps = new Collider[OverlapBufferSize];
         // Joueur ou non, pour chaque capsule de personnage déjà croisée : TryGetComponent une seule fois par collider.
         private readonly Dictionary<Collider, bool> _isPlayerCache = new Dictionary<Collider, bool>();
         // Au-delà, le cache est vidé (PNJ détruits, avatars repartis) : il se reremplit au fil des contacts.
         private const int MaxPlayerCacheSize = 128;
         // Résultats des casts sur les personnages (plusieurs, pour écarter les triggers qui ne sont pas des corps).
-        private readonly RaycastHit[] _characterHits = new RaycastHit[16];
+        private readonly RaycastHit[] _characterHits = new RaycastHit[CharacterHitBufferSize];
         private bool _hasWarnedFullBuffer;
 
         private CapsuleCollider _capsule;
@@ -92,8 +98,10 @@ namespace Anachronism.Gameplay
 
             // Poussée des PNJ (PlayerNpcPusher) ajoutée par code sur la racine, à côté de la capsule : rien à brancher dans
             // le prefab du joueur. Elle sert aussi de repère « ceci est un joueur » (voir IsPlayer).
-            if (!_body.TryGetComponent(out PlayerNpcPusher _))
-                _body.gameObject.AddComponent<PlayerNpcPusher>();
+            // Réglages donnés directement : PlayerNpcPusher n'a rien à chercher, où que soit ce script par rapport au corps.
+            if (!_body.TryGetComponent(out PlayerNpcPusher pusher))
+                pusher = _body.gameObject.AddComponent<PlayerNpcPusher>();
+            pusher.Init(_settings);
 
             Camera cam = _body.GetComponentInChildren<Camera>();
             if (cam != null)
@@ -264,7 +272,7 @@ namespace Anachronism.Gameplay
 
                 Vector3 toNpc = other.bounds.center - position;
                 toNpc.y = 0f;
-                if (toNpc.sqrMagnitude < 0.0001f)
+                if (toNpc.sqrMagnitude < Epsilon)
                     continue;
 
                 toNpc.Normalize();
@@ -286,6 +294,7 @@ namespace Anachronism.Gameplay
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
             int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
             WarnIfFull(count, _overlaps.Length);
+            Vector3 separation = Vector3.zero;
             for (int i = 0; i < count; i++)
             {
                 Collider other = _overlaps[i];
@@ -298,11 +307,16 @@ namespace Anachronism.Gameplay
                     continue;
 
                 direction.y = 0f;
-                if (direction.sqrMagnitude < 0.0001f)
+                if (direction.sqrMagnitude < Epsilon)
                     continue;
 
-                position += direction.normalized * (distance * 0.5f + SkinWidth);
+                separation += direction.normalized * (distance * PlayerSeparationShare + SkinWidth);
             }
+
+            // Par SlideMove, comme un déplacement normal : contre un mur, l'écart glisse le long au lieu d'entrer dedans.
+            // Le joueur qu'on chevauche ne bloque pas ce cast (ignoré car chevauché au départ).
+            if (separation != Vector3.zero)
+                SlideMove(ref position, separation, false, false);
         }
 
         // ---------- Collisions: collide-and-slide ----------
@@ -314,7 +328,7 @@ namespace Anachronism.Gameplay
             for (int i = 0; i < MaxSlideIterations; i++)
             {
                 float distance = move.magnitude;
-                if (distance < 0.0001f) return;
+                if (distance < Epsilon) return;
                 Vector3 direction = move / distance;
 
                 if (!CastCapsule(position, direction, distance + SkinWidth, out RaycastHit hit))
@@ -335,7 +349,7 @@ namespace Anachronism.Gameplay
                 {
                     Vector3 away = position - hit.collider.bounds.center;
                     away.y = 0f;
-                    if (away.sqrMagnitude < 0.0001f)
+                    if (away.sqrMagnitude < Epsilon)
                         away = _body.forward; // pile au centre : n'importe quel côté
                     move = away.normalized * remaining.magnitude;
                     continue;
@@ -366,7 +380,7 @@ namespace Anachronism.Gameplay
             Vector3 flat = new Vector3(normal.x, 0f, normal.z);
             Vector3 horizontal = new Vector3(remaining.x, 0f, remaining.z);
 
-            if (flat.sqrMagnitude > 0.0001f)
+            if (flat.sqrMagnitude > Epsilon)
             {
                 flat.Normalize();
                 float into = Vector3.Dot(horizontal, flat);
@@ -385,7 +399,7 @@ namespace Anachronism.Gameplay
         {
             Vector3 horizontal = new Vector3(remaining.x, 0f, remaining.z);
             float length = horizontal.magnitude;
-            if (length < 0.0001f) return false;
+            if (length < Epsilon) return false;
             Vector3 direction = horizontal / length;
 
             GetCapsule(position, out Vector3 bottom, out _);
@@ -398,7 +412,7 @@ namespace Anachronism.Gameplay
             if (Vector3.Angle(top.normal, Vector3.up) > _settings.MaxSlopeAngle) return false;
 
             float rise = top.point.y - feetY + SkinWidth;
-            if (rise <= 0.01f || rise > _settings.MaxStepHeight + SkinWidth) return false;
+            if (rise <= MinStepRise || rise > _settings.MaxStepHeight + SkinWidth) return false;
 
             // Rien au-dessus de la tete
             if (CastCapsule(position, Vector3.up, rise + SkinWidth, out _)) return false;
@@ -443,8 +457,8 @@ namespace Anachronism.Gameplay
             Vector3 raw = _isLocked ? Vector3.zero : _movementInput;
             Vector3 input = Vector3.ClampMagnitude(new Vector3(raw.x, 0f, raw.z), 1f);
             Vector3 direction = _body.right * input.x + _body.forward * input.z;
-            _isRunning = _isSprinting && direction.sqrMagnitude > 0.0001f;
-            if (direction.sqrMagnitude > 0.0001f)
+            _isRunning = _isSprinting && direction.sqrMagnitude > Epsilon;
+            if (direction.sqrMagnitude > Epsilon)
             {
                 float currentSpeed = _isSprinting ? _settings.WalkSpeed * _settings.SprintMultiplier : _settings.WalkSpeed;
                 float amount = currentSpeed * dt * direction.magnitude;
