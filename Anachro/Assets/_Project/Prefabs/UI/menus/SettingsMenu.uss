@@ -1,0 +1,129 @@
+.settings-menu {
+    flex-grow: 1;
+    padding: 64px 160px;
+    background-color: rgba(18, 20, 26, 0.97);
+}
+
+.settings-menu__title {
+    font-size: 48px;
+    -unity-font-style: bold;
+    letter-spacing: 4px;
+    color: rgb(240, 138, 75);
+    margin-bottom: 24px;
+}
+
+.settings-menu__tabs {
+    flex-grow: 1;
+}
+
+.settings-menu .unity-tab__header {
+    padding: 12px 28px;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.settings-menu .unity-tab__header-label {
+    font-size: 24px;
+    color: rgb(155, 161, 179);
+}
+
+.settings-menu .unity-tab__header:hover .unity-tab__header-label {
+    color: rgb(233, 235, 241);
+}
+
+.settings-menu .unity-tab__header:checked .unity-tab__header-label {
+    color: rgb(233, 235, 241);
+    -unity-font-style: bold;
+}
+
+.settings-menu .unity-tab__header:checked > .unity-tab__header-underline {
+    height: 3px;
+    background-color: rgb(240, 138, 75);
+}
+
+.settings-menu .unity-tab-view__content-container {
+    padding-top: 32px;
+    border-top-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.settings-menu__field {
+    margin: 10px 0;
+}
+
+.settings-menu__field > .unity-label {
+    min-width: 360px;
+    font-size: 22px;
+    color: rgb(233, 235, 241);
+}
+
+.settings-menu .unity-base-slider__tracker {
+    background-color: rgb(50, 55, 70);
+    border-width: 0;
+}
+
+.settings-menu .unity-base-slider__dragger {
+    background-color: rgb(240, 138, 75);
+    border-width: 0;
+}
+
+.settings-menu .unity-base-popup-field__input {
+    min-height: 40px;
+    padding: 0 12px;
+    background-color: rgb(36, 40, 51);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+}
+
+.settings-menu .unity-base-popup-field__text {
+    font-size: 20px;
+    color: rgb(233, 235, 241);
+}
+
+.settings-menu .unity-base-popup-field__arrow {
+    -unity-background-image-tint-color: rgb(233, 235, 241);
+}
+
+.settings-menu .unity-toggle__checkmark {
+    width: 28px;
+    height: 28px;
+    background-color: rgb(36, 40, 51);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    -unity-background-image-tint-color: rgb(240, 138, 75);
+}
+
+.settings-menu__caption {
+    font-size: 18px;
+    color: rgb(155, 161, 179);
+    margin-top: 24px;
+    margin-bottom: 8px;
+}
+
+.settings-menu__bindings {
+    flex-grow: 1;
+    min-height: 200px;
+    background-color: rgb(36, 40, 51);
+    border-radius: 10px;
+}
+
+.settings-menu__footer {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 24px;
+}
+
+.settings-menu__button {
+    height: 56px;
+    padding: 0 48px;
+    font-size: 22px;
+    color: rgb(233, 235, 241);
+    background-color: rgb(50, 55, 70);
+    border-width: 0;
+    border-radius: 10px;
+}
+
+.settings-menu__button:hover {
+    background-color: rgb(64, 70, 88);
+}

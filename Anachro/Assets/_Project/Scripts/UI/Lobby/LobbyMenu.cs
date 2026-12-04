@@ -49,6 +49,9 @@ namespace Anachronism.UI
         private Button _leaveButton;
         private Button _cancelButton;
         private Button _quitButton;
+        private Button _optionsButton;
+        private VisualElement _settingsMenu;
+        private Button _settingsCloseButton;
         private Button _localHostButton;
         private Button _localJoinButton;
         private Button _soloRoleButton;
@@ -133,6 +136,9 @@ namespace Anachronism.UI
             _leaveButton = root.Q<Button>("leave-button");
             _cancelButton = root.Q<Button>("cancel-button");
             _quitButton = root.Q<Button>("quit-button");
+            _optionsButton = root.Q<Button>("options-button");
+            _settingsMenu = root.Q<VisualElement>("settings-menu");
+            _settingsCloseButton = _settingsMenu.Q<Button>("closeButton");
             _localHostButton = root.Q<Button>("local-host-button");
             _localJoinButton = root.Q<Button>("local-join-button");
             _soloRoleButton = root.Q<Button>("solo-role-button");
@@ -141,6 +147,8 @@ namespace Anachronism.UI
             _leaveButton.clicked += OnLeaveClicked;
             _cancelButton.clicked += OnLeaveClicked;
             _quitButton.clicked += OnQuitClicked;
+            _optionsButton.clicked += OnOptionsClicked;
+            _settingsCloseButton.clicked += OnSettingsCloseClicked;
             _localHostButton.clicked += OnLocalHostClicked;
             _localJoinButton.clicked += OnLocalJoinClicked;
             _soloRoleButton.clicked += OnSoloRoleClicked;
@@ -159,6 +167,8 @@ namespace Anachronism.UI
             _leaveButton.clicked -= OnLeaveClicked;
             _cancelButton.clicked -= OnLeaveClicked;
             _quitButton.clicked -= OnQuitClicked;
+            _optionsButton.clicked -= OnOptionsClicked;
+            _settingsCloseButton.clicked -= OnSettingsCloseClicked;
             _localHostButton.clicked -= OnLocalHostClicked;
             _localJoinButton.clicked -= OnLocalJoinClicked;
             _soloRoleButton.clicked -= OnSoloRoleClicked;
@@ -270,6 +280,7 @@ namespace Anachronism.UI
             SetVisible(_homePanel, screen == MenuScreen.Home);
             SetVisible(_connectingPanel, screen == MenuScreen.Connecting);
             SetVisible(_lobbyPanel, screen == MenuScreen.Lobby);
+            SetVisible(_settingsMenu, false);
             // Le message (ex. « Déconnecté de la partie. ») attend le retour au lobby, pas par-dessus les écrans d'Hanaé.
             SetVisible(_statusLabel, screen != MenuScreen.Hidden);
 
@@ -448,6 +459,18 @@ namespace Anachronism.UI
         private void OnLeaveClicked() => _steamLobby.LeaveGame();
 
         private void OnQuitClicked() => UnitySceneManager.LoadScene(_backSceneName);
+
+        private void OnOptionsClicked()
+        {
+            SetVisible(_homePanel, false);
+            SetVisible(_settingsMenu, true);
+        }
+
+        private void OnSettingsCloseClicked()
+        {
+            SetVisible(_settingsMenu, false);
+            SetVisible(_homePanel, _currentScreen == MenuScreen.Home);
+        }
 
         private void OnActiveSceneChanged(Scene previous, Scene next) => _isHomeScene = next.name == _homeSceneName;
 

@@ -122,6 +122,14 @@
     margin-right: 12px;
 }
 
+.settings-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+
 .button--small {
     height: 44px;
     font-size: 18px;
