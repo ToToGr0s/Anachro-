@@ -5,23 +5,43 @@ using UnityEngine.AI;
 
 namespace Anachronism.Gameplay
 {
-    // Sur la racine de l'avatar, à côté de sa CapsuleCollider. Chez l'hôte seulement (les PNJ sont à lui, IA serveur) :
+    // Sur la racine de l'avatar, à côté de sa CapsuleCollider. Là où tournent les PNJ (l'hôte, ou hors ligne) :
     // - un PNJ qui arrive sur un joueur est dévié autour de lui (il ne fonce pas dessus sans fin) ;
     // - un PNJ trop près d'un joueur est écarté à l'horizontale (NavMeshAgent.Move), en douceur.
     // Leur NetworkTransform diffuse le résultat à tous ; le client n'envoie rien, la position du joueur suffit.
     // Côté joueur, CharacterMovement s'arrête au contact du PNJ (on ne le traverse pas) et ne se laisse jamais pousser :
     // marcher vers un PNJ le fait reculer, un PNJ coincé contre un mur bloque simplement le joueur.
-    // Choix validé par Théo : écart assumé à la règle réseau 5 (les PNJ se poussent, les joueurs non).
+    // Écart assumé à la règle réseau 5 (les PNJ se poussent, les joueurs non) : décision de Théo pour la tâche
+    // « Pousser les personnages », voir la description de la PR.
+    // Mouvement client-autoritaire (règle réseau 8) : un client qui falsifie sa position peut écarter des PNJ, mais
+    // jamais plus vite que la vitesse max de poussée (NpcMaxPushSpeedFactor).
     [RequireComponent(typeof(CapsuleCollider))]
     public class PlayerNpcPusher : MonoBehaviour
     {
-        private readonly Collider[] _overlaps = new Collider[16];
+        // Large : foule dense autour du joueur. S'il est plein, des PNJ seraient ignorés : signalé une fois (voir Update).
+        private readonly Collider[] _overlaps = new Collider[32];
         // Agent de chaque PNJ déjà croisé : GetComponentInParent une seule fois par PNJ, pas à chaque image.
         private readonly Dictionary<Collider, NavMeshAgent> _agents = new Dictionary<Collider, NavMeshAgent>();
+
+        // Poussées demandées pour chaque PNJ pendant cette image, tous joueurs confondus, appliquées une seule fois en
+        // LateUpdate. Additionnées en vecteurs : deux joueurs de part et d'autre s'annulent (le PNJ reste coincé entre eux
+        // au lieu d'être poussé à travers l'un), deux joueurs du même côté ne le projettent pas (total borné).
+        // Partagé entre les avatars, vidé après application (pas de fuite, même sans rechargement de domaine).
+        private static readonly Dictionary<NavMeshAgent, Vector3> PendingPushes = new Dictionary<NavMeshAgent, Vector3>();
+        private static float _pendingMaxPush;
+        private static int _appliedFrame = -1;
 
         private CapsuleCollider _capsule;
         private PlayerControllerSettings _settings;
         private int _characterMask;
+        private bool _hasObstacle;
+        private bool _hasWarnedFullBuffer;
+
+        // Les PNJ ne bougent que là où tourne leur IA : chez l'hôte, ou hors ligne (aucun réseau démarré, sandbox).
+        // Un simple client ne fait rien : il n'a pas d'agent actif.
+        // Sans NetworkManager dans la scène (sandbox), InstanceFinder écrirait un log à chaque appel : on le teste d'abord.
+        private static bool RunsNpcs => FishNet.Managing.NetworkManager.Instances.Count == 0
+            || InstanceFinder.IsServerStarted || !InstanceFinder.IsClientStarted;
 
         private void Awake()
         {
@@ -37,14 +57,14 @@ namespace Anachronism.Gameplay
                 return;
             }
             _characterMask = 1 << characterLayer;
-
-            AddNavMeshObstacle();
         }
 
         // L'évitement des agents contourne aussi les obstacles du NavMesh : un premier écart, de loin. Obstacle mobile sans
-        // découpe (carving) : le NavMesh ne change pas. Ajouté ici, sans toucher au prefab ni au code des PNJ.
+        // découpe (carving) : le NavMesh ne change pas. Ajouté la première fois qu'on fait tourner les PNJ (hôte ou hors
+        // ligne), pas sur les clients qui n'en ont pas l'usage, et sans toucher au prefab ni au code des PNJ.
         private void AddNavMeshObstacle()
         {
+            _hasObstacle = true;
             if (!TryGetComponent(out NavMeshObstacle obstacle))
                 obstacle = gameObject.AddComponent<NavMeshObstacle>();
 
@@ -59,9 +79,14 @@ namespace Anachronism.Gameplay
 
         private void Update()
         {
-            if (!InstanceFinder.IsServerStarted)
+            if (!RunsNpcs)
                 return;
 
+            if (!_hasObstacle)
+                AddNavMeshObstacle();
+
+            // Temps d'image et non ticks (règle réseau 6) : la poussée n'est qu'un lissage visuel côté hôte, pas une
+            // règle de jeu ; elle ne fait que limiter un déplacement par image.
             float dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
@@ -82,6 +107,12 @@ namespace Anachronism.Gameplay
             // commence un peu avant. Triggers ignorés : notre capsule et celles des autres joueurs ne remontent pas.
             int count = Physics.OverlapCapsuleNonAlloc(center - half, center + half, radius + reach + steerDistance,
                 _overlaps, _characterMask, QueryTriggerInteraction.Ignore);
+            if (count == _overlaps.Length && !_hasWarnedFullBuffer)
+            {
+                _hasWarnedFullBuffer = true;
+                Debug.LogWarning($"PlayerNpcPusher : plus de {_overlaps.Length} PNJ autour du joueur, certains ne sont pas écartés.", this);
+            }
+
             for (int i = 0; i < count; i++)
             {
                 if (!(_overlaps[i] is CapsuleCollider npc))
@@ -96,46 +127,76 @@ namespace Anachronism.Gameplay
                 if (agent == null || !agent.enabled || !agent.isOnNavMesh)
                     continue;
 
-                if (!TryGetGap(center, radius, npc, out Vector3 away, out float gap))
+                GetNpcCircle(npc, out Vector3 npcCenter, out float npcRadius);
+                if (!TryGetGap(center, radius, npcCenter, npcRadius, out Vector3 away, out float gap))
                     continue;
 
                 if (gap < steerDistance + reach)
-                    SteerAround(agent, away);
+                    agent.velocity = SteerAround(agent.velocity, agent.desiredVelocity, away);
 
-                // Plus près que la portée : on l'écarte, limité à une vitesse de marche pour rester fluide.
-                if (gap < reach)
-                    agent.Move(away * Mathf.Min(reach - gap, maxPush));
+                // Plus près que la portée : on demande à l'écarter ; appliqué avec les autres joueurs en LateUpdate.
+                Vector3 push = PushOffset(away, gap, reach, maxPush);
+                if (push == Vector3.zero)
+                    continue;
+
+                PendingPushes.TryGetValue(agent, out Vector3 pending);
+                PendingPushes[agent] = pending + push;
+                _pendingMaxPush = maxPush;
             }
         }
 
-        // Retire de la vitesse du PNJ la part qui va vers le joueur : il glisse autour de lui au lieu de lui foncer
-        // dessus. De face, pile vers le joueur, on la tourne sur le côté (toujours le même pour ce PNJ).
-        private static void SteerAround(NavMeshAgent agent, Vector3 away)
+        // Après tous les Update : le premier avatar applique les poussées de tous, une fois par image.
+        private void LateUpdate()
         {
-            Vector3 velocity = agent.velocity;
-            float inward = -Vector3.Dot(velocity, away);
-            if (inward <= 0f)
+            if (_appliedFrame == Time.frameCount || PendingPushes.Count == 0)
                 return;
 
-            Vector3 slide = velocity + away * inward;
-            if (slide.sqrMagnitude < inward * inward * 0.01f)
+            _appliedFrame = Time.frameCount;
+            foreach (KeyValuePair<NavMeshAgent, Vector3> pending in PendingPushes)
             {
-                Vector3 side = Vector3.Cross(Vector3.up, away);
-                if (Vector3.Dot(side, agent.desiredVelocity) < 0f)
-                    side = -side;
-                slide = side * inward;
+                NavMeshAgent agent = pending.Key;
+                if (agent != null && agent.enabled && agent.isOnNavMesh)
+                    agent.Move(CombinePushes(pending.Value, _pendingMaxPush));
             }
-            agent.velocity = slide;
+            PendingPushes.Clear();
         }
 
-        // Direction horizontale du joueur vers le PNJ et espace libre entre leurs deux bords (négatif s'ils se chevauchent).
-        private static bool TryGetGap(Vector3 playerCenter, float playerRadius, CapsuleCollider npc, out Vector3 away, out float gap)
-        {
-            Transform npcTransform = npc.transform;
-            Vector3 npcScale = npcTransform.lossyScale;
-            float npcRadius = npc.radius * Mathf.Max(npcScale.x, npcScale.z);
-            Vector3 npcCenter = npcTransform.position + npcTransform.rotation * Vector3.Scale(npc.center, npcScale);
+        /// <summary>Somme des poussées d'un PNJ, bornée à la vitesse max : opposées elles s'annulent. Fonction pure.</summary>
+        public static Vector3 CombinePushes(Vector3 sum, float maxPush) => Vector3.ClampMagnitude(sum, maxPush);
 
+        /// <summary>Vitesse du PNJ sans la part qui va vers le joueur : il glisse autour de lui au lieu de lui foncer
+        /// dessus. De face, pile vers le joueur, elle est tournée sur le côté vers lequel il voulait aller.
+        /// Fonction pure ; away = direction horizontale unitaire du joueur vers le PNJ.</summary>
+        public static Vector3 SteerAround(Vector3 velocity, Vector3 desiredVelocity, Vector3 away)
+        {
+            float inward = -Vector3.Dot(velocity, away);
+            if (inward <= 0f)
+                return velocity;
+
+            Vector3 slide = velocity + away * inward;
+            if (slide.sqrMagnitude >= inward * inward * 0.01f)
+                return slide;
+
+            Vector3 side = Vector3.Cross(Vector3.up, away);
+            if (Vector3.Dot(side, desiredVelocity) < 0f)
+                side = -side;
+            return side * inward;
+        }
+
+        /// <summary>Déplacement qui ramène le PNJ à « reach » du bord du joueur, borné à maxPush ; zéro s'il est assez loin.
+        /// Fonction pure.</summary>
+        public static Vector3 PushOffset(Vector3 away, float gap, float reach, float maxPush)
+        {
+            if (gap >= reach)
+                return Vector3.zero;
+            return away * Mathf.Min(reach - gap, maxPush);
+        }
+
+        /// <summary>Direction horizontale du joueur vers le PNJ et espace libre entre leurs bords (négatif s'ils se
+        /// chevauchent). Faux s'ils sont pile l'un sur l'autre (pas de direction). Fonction pure.</summary>
+        public static bool TryGetGap(Vector3 playerCenter, float playerRadius, Vector3 npcCenter, float npcRadius,
+            out Vector3 away, out float gap)
+        {
             away = npcCenter - playerCenter;
             away.y = 0f;
             float distance = away.magnitude;
@@ -145,6 +206,14 @@ namespace Anachronism.Gameplay
 
             away /= distance;
             return true;
+        }
+
+        private static void GetNpcCircle(CapsuleCollider npc, out Vector3 center, out float radius)
+        {
+            Transform npcTransform = npc.transform;
+            Vector3 npcScale = npcTransform.lossyScale;
+            radius = npc.radius * Mathf.Max(npcScale.x, npcScale.z);
+            center = npcTransform.position + npcTransform.rotation * Vector3.Scale(npc.center, npcScale);
         }
 
         private NavMeshAgent GetAgent(Collider npc)

@@ -67,7 +67,7 @@ namespace Anachronism.Gameplay
             }
             else
             {
-                Debug.LogWarning("CharacterMovement: couche « Character » introuvable, les PNJ sont traités comme le décor.", this);
+                Debug.LogError("CharacterMovement: couche « Character » introuvable (Project Settings > Tags and Layers) : les joueurs se traversent et les PNJ sont traités comme le décor.", this);
             }
 
             _capsule = _body.GetComponent<CapsuleCollider>();
@@ -190,6 +190,31 @@ namespace Anachronism.Gameplay
             }
         }
 
+        // Déjà dans un PNJ (coincé entre deux joueurs, latence) : les casts ignorent ce qu'on chevauche, on le traverserait.
+        // On retire du mouvement la part qui s'enfonce vers son centre, sans jamais nous déplacer (un PNJ ne pousse pas).
+        private Vector3 HoldBackFromNpcs(Vector3 position, Vector3 move)
+        {
+            if (_characterMask == 0)
+                return move;
+
+            GetCapsule(position, out Vector3 bottom, out Vector3 top);
+            // Triggers ignorés : seuls les PNJ (capsule pleine) remontent, pas les joueurs ni notre capsule.
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 toNpc = _overlaps[i].bounds.center - position;
+                toNpc.y = 0f;
+                if (toNpc.sqrMagnitude < 0.0001f)
+                    continue;
+
+                toNpc.Normalize();
+                float inward = Vector3.Dot(move, toNpc);
+                if (inward > 0f)
+                    move -= toNpc * inward;
+            }
+            return move;
+        }
+
         // Deux joueurs qui se chevauchent (latence, apparition au même endroit) : chacun s'écarte de la moitié, à
         // l'horizontale, sur sa propre machine. Sans ça, les casts ignorant ce qui chevauche au départ, ils se
         // traverseraient. Les PNJ (capsule non trigger) sont laissés : ils ne poussent pas le joueur, l'hôte les écarte.
@@ -203,6 +228,9 @@ namespace Anachronism.Gameplay
             for (int i = 0; i < count; i++)
             {
                 Collider other = _overlaps[i];
+                // Joueur ou PNJ, sans GetComponent à chaque image : un joueur a forcément une capsule trigger (posée par
+                // CharacterMovement.Awake sur tous les avatars, même ceux des autres), un PNJ une capsule pleine
+                // (Npc_v0, NavMeshAgent). Si le prefab PNJ passe un jour en trigger, il faudra un autre repère ici.
                 if (other == _capsule || !other.isTrigger)
                     continue;
 
@@ -365,6 +393,7 @@ namespace Anachronism.Gameplay
                 Vector3 move = onGround
                     ? Vector3.ProjectOnPlane(direction, groundNormal).normalized * amount // suit la pente
                     : direction.normalized * amount;
+                move = HoldBackFromNpcs(position, move);
                 SlideMove(ref position, move, onGround, false);
             }
 
