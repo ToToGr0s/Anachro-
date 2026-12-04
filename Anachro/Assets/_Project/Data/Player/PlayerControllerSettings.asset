@@ -18,8 +18,8 @@ MonoBehaviour:
   _jumpSpeed: 5
   _sprintMultiplier: 1.25
   _gravity: -9.81
-  _maxSlopeAngle: 45
-  _maxStepHeight: 0.3
+  _maxSlopeAngle: 35
+  _maxStepHeight: 0.5
   _stepSmoothing: 14
   _cameraHeight: 1.25
   _fieldOfView: 90
@@ -29,3 +29,7 @@ MonoBehaviour:
   _nearClipPlane: 0.1
   _sprintFovBoost: 6
   _fovSmoothing: 8
+  _serverSpeedTolerance: 1.3
+  _serverMoveBurst: 1
+  _serverHeightTolerance: 0.3
+  _serverAirTimeTolerance: 0.5

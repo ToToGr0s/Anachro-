@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="SpectatorHud.uss" />
+    <ui:VisualElement name="spectator-root" class="spectator-root" picking-mode="Ignore">
+        <ui:VisualElement class="spectator-box" picking-mode="Ignore">
+            <ui:Label name="spectator-count" class="spectator-count" text="Coéquipier 1 / 1" picking-mode="Ignore" />
+            <ui:Label class="spectator-hint" text="◀ Précédent : molette haut / clic droit" picking-mode="Ignore" />
+            <ui:Label class="spectator-hint" text="Suivant ▶ : molette bas / clic gauche" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

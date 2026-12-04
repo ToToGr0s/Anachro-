@@ -41,8 +41,6 @@ namespace Anachronism.Gameplay
         [SerializeField, Min(1)] private int _hitFlashCount = 3;
         [Tooltip("Durée totale du clignotement (s).")]
         [SerializeField, Min(0.05f)] private float _hitFlashDuration = 0.6f;
-        [Tooltip("Délai (s) entre la capture d'un fugitif et sa disparition : le temps de voir la stase.")]
-        [SerializeField, Min(0f)] private float _capturedVanishDelay = 1f;
         [SerializeField, Min(0f)] private float _smallReloadSeconds = 15f;
         [SerializeField, Min(0f)] private float _mediumReloadSeconds = 30f;
         [SerializeField, Min(0f)] private float _largeReloadSeconds = 45f;
@@ -74,7 +72,6 @@ namespace Anachronism.Gameplay
         public Color HitFlashColor => _hitFlashColor;
         public int HitFlashCount => _hitFlashCount;
         public float HitFlashDuration => _hitFlashDuration;
-        public float CapturedVanishDelay => _capturedVanishDelay;
         public float GetReloadSeconds(AnachronismSize size)
         {
             switch (size)

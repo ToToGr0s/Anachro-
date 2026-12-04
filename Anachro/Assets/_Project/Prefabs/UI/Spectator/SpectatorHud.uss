@@ -1,0 +1,33 @@
+/* Rappel du fugitif capturé en mode spectateur (GDD 2.13.2). Style libre : seuls les noms (spectator-root, spectator-count)
+   sont utilisés par le code (SpectatorHud). */
+
+.spectator-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.spectator-box {
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    padding: 8px 12px;
+    align-items: flex-end;
+    background-color: rgba(0, 0, 0, 0.55);
+    border-radius: 6px;
+}
+
+.spectator-count {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(255, 255, 255);
+    -unity-text-align: middle-right;
+}
+
+.spectator-hint {
+    font-size: 14px;
+    color: rgb(255, 255, 255);
+    -unity-text-align: middle-right;
+}
