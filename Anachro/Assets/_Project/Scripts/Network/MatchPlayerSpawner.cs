@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Anachronism.Npc;
 using FishNet.Connection;
@@ -26,6 +27,8 @@ namespace Anachronism.Network
         [SerializeField] private NpcDestinationManager _npcs;
         [Tooltip("Secours si la map n'a pas de NavMesh.")]
         [SerializeField] private MapSpawnPoints _spawnPoints;
+        [Tooltip("Stase visible de tous (s) avant que l'avatar du fugitif capturé soit retiré de la partie.")]
+        [SerializeField, Min(0f)] private float _capturedDespawnDelay = 1f;
 
         // Le pivot du joueur est au centre de sa capsule : apparaître au ras du sol l'enfoncerait à moitié dedans.
         private const float SpawnHeightAboveGround = 1f;
@@ -127,11 +130,23 @@ namespace Anachronism.Network
                 || (phase == GamePhase.Scouting && _match.GetRoleServer(connection) == PlayerRole.Guardian);
         }
 
-        // C06 : l'avatar reste sur place, figé et visible de tous ; son joueur passe sur la caméra de la scène.
+        // C06 : l'avatar se fige (stase visible de tous), puis il est retiré de la partie ; son joueur passe en spectateur
+        // sur ses coéquipiers libres. Il réapparaît à « Rejouer » (SpawnMissingPlayers), pas avant (ShouldHaveAvatar).
         private void OnVillainCaptured(NetworkConnection connection)
         {
-            if (_players.TryGetValue(connection, out NetworkObject player) && player != null && player.IsSpawned)
-                SetCaptured(player, true);
+            if (!_players.TryGetValue(connection, out NetworkObject player) || player == null || !player.IsSpawned)
+                return;
+
+            SetCaptured(player, true);
+            StartCoroutine(DespawnCapturedLater(connection, player));
+        }
+
+        private IEnumerator DespawnCapturedLater(NetworkConnection connection, NetworkObject player)
+        {
+            yield return new WaitForSeconds(_capturedDespawnDelay);
+            // Fin de partie, « Rejouer » ou départ pendant la stase : l'avatar a pu être libéré, déjà retiré ou réutilisé (pool).
+            if (player != null && player.IsSpawned && player.Owner == connection && _match.IsCapturedVillainServer(connection))
+                ServerManager.Despawn(player);
         }
 
         // Fin de partie au bureau ou « Rejouer » : les fugitifs capturés reprennent la main.

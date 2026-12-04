@@ -16,6 +16,7 @@ namespace Anachronism.Editor
     /// <summary>
     /// Publie les builds en pré-release GitHub (zip par plateforme) ; le workflow build-discord.yml l'annonce dans #releases.
     /// - « Anachro > Build > Windows + Linux + macOS → Discord » : build des trois plateformes, une seule release, un seul message ;
+    /// - « Anachro > Build > Windows → Discord » : pareil, Windows seul ;
     /// - tout autre build non Development (bouton Build d'un Build Profile) : publié seul.
     /// Les builds Development (DevBuild) sont ignorés : ils servent aux tests multi en local et partiraient à chaque essai.
     /// L'envoi tourne dans une fenêtre PowerShell à part pour ne pas bloquer l'éditeur pendant l'upload.
@@ -36,7 +37,7 @@ namespace Anachronism.Editor
             ("macOS", null, BuildTarget.StandaloneOSX, "Builds/macOS/Anachro.app")
         };
 
-        // Pendant le build des deux plateformes, le post-process ne publie pas : la release commune part à la fin.
+        // Pendant un build par menu, le post-process ne publie pas : la release commune part à la fin.
         private static bool _isBuildingAll;
 
         public int callbackOrder => 1000;
@@ -63,13 +64,25 @@ namespace Anachronism.Editor
         [MenuItem("Anachro/Build/Windows + Linux + macOS → Discord")]
         public static void BuildAllAndPublish()
         {
+            BuildAndPublish(AllPlatforms, "all");
+        }
+
+        // Plus rapide quand seuls des joueurs Windows testent : Linux et macOS ne sont pas construits.
+        [MenuItem("Anachro/Build/Windows → Discord")]
+        public static void BuildWindowsAndPublish()
+        {
+            BuildAndPublish(AllPlatforms.Where(entry => entry.Target == BuildTarget.StandaloneWindows64), "windows");
+        }
+
+        private static void BuildAndPublish(IEnumerable<(string Platform, string ProfilePath, BuildTarget Target, string OutputPath)> platforms, string label)
+        {
             string projectPath = Path.GetDirectoryName(Application.dataPath);
             var manifest = new List<string>();
 
             _isBuildingAll = true;
             try
             {
-                foreach ((string platform, string profilePath, BuildTarget target, string outputPath) in AllPlatforms)
+                foreach ((string platform, string profilePath, BuildTarget target, string outputPath) in platforms)
                 {
                     string executablePath = Path.Combine(projectPath, outputPath);
                     BuildReport report = Build(platform, profilePath, target, executablePath);
@@ -96,7 +109,7 @@ namespace Anachronism.Editor
                 _isBuildingAll = false;
             }
 
-            Publish(projectPath, manifest, "all");
+            Publish(projectPath, manifest, label);
         }
 
         // Null si le Build Profile attendu manque (erreur déjà affichée).

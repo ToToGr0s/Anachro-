@@ -143,7 +143,7 @@ GameObject:
   - component: {fileID: 3969182938739963823}
   - component: {fileID: 2587297866870453217}
   - component: {fileID: 3781064579449995875}
-  - component: {fileID: 5756441597995936986}
+  - component: {fileID: 4736736144225096798}
   m_Layer: 9
   m_Name: Player_Base
   m_TagString: Untagged
@@ -334,7 +334,7 @@ MonoBehaviour:
   _networkObjectCache: {fileID: 0}
   _audioSource: {fileID: 5661425219387720074}
   _pushToTalk: {fileID: 2991138193035067748, guid: 3dd00c58eefbb1243a9ff883780518de, type: 3}
---- !u!114 &5756441597995936986
+--- !u!114 &4736736144225096798
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -343,12 +343,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 622806563057723990}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 969d283d1b786c842a503c195e582d4c, type: 3}
+  m_Script: {fileID: 11500000, guid: 75945cf7672a60d49ad8824530314f93, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.CapturedVanish
+  m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.CapturedSpectator
   _setup: {fileID: 2168415380857481803}
-  _tuning: {fileID: 11400000, guid: 80bacfa69a08d184bae0fa889eb4368f, type: 2}
-  _capsule: {fileID: 8017830287955416054}
+  _settings: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
+  _panelSettings: {fileID: 11400000, guid: 688ca5789eede2a49b630b8f32bb8565, type: 2}
+  _hudLayout: {fileID: 9197481963319205126, guid: efc102f17f10b7e4685c5d72b8ef638a, type: 3}
 --- !u!1 &755369666334411961
 GameObject:
   m_ObjectHideFlags: 0
