@@ -32,6 +32,12 @@ namespace Anachronism.Gameplay
         private AudioListener _ownListener;
         // Client vu connecté au moins une fois : seule une déconnexion après coup veut dire « partie quittée ».
         private bool _wasClientInitialized;
+        // Copie des actions du joueur, à nous seuls : l'avatar (et son PlayerInput) est retiré après la stase, et la
+        // carte « Player » (tir, pose) reste éteinte : un clic ici ne peut pas tirer.
+        private InputActionAsset _actions;
+        private InputAction _nextAction;
+        private InputAction _previousAction;
+        private InputAction _cycleAction;
         private int _index;
         private NetworkObject _watched;
         private Transform _watchedEye;
@@ -49,9 +55,10 @@ namespace Anachronism.Gameplay
         /// <summary>Fin du suivi (fin de partie, destruction) : la vue du spectateur doit disparaître.</summary>
         public event Action Released;
 
-        public void Initialize(PlayerControllerSettings settings, NetworkObject[] teammates)
+        public void Initialize(PlayerControllerSettings settings, NetworkObject[] teammates, InputActionAsset playerActions)
         {
             _settings = settings;
+            SetUpActions(playerActions);
 
             _match = MatchManager.Instance;
             if (_match != null)
@@ -79,11 +86,39 @@ namespace Anachronism.Gameplay
                 _match.PhaseChanged -= OnPhaseChanged;
             }
             GameMenuState.InputBlockedChanged -= OnInputBlockedChanged;
+            if (_actions != null)
+            {
+                _actions.Disable();
+                Destroy(_actions);
+            }
             // En premier : quitter la partie depuis le menu, plus personne ne gère la souris, elle doit revenir pour le
             // menu principal même si la suite échoue (scène en cours de déchargement).
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
             Release();
+        }
+
+        // Carte « Spectator » de Player.inputactions (Suivant, Précédent, molette) : touches modifiables dans l'asset.
+        private void SetUpActions(InputActionAsset playerActions)
+        {
+            if (playerActions == null)
+            {
+                Debug.LogWarning("SpectatorRig : actions du joueur absentes, impossible de changer de coéquipier.", this);
+                return;
+            }
+
+            _actions = Instantiate(playerActions);
+            InputActionMap map = _actions.FindActionMap("Spectator");
+            if (map == null)
+            {
+                Debug.LogWarning("SpectatorRig : carte « Spectator » absente de Player.inputactions.", this);
+                return;
+            }
+
+            _nextAction = map.FindAction("Next");
+            _previousAction = map.FindAction("Previous");
+            _cycleAction = map.FindAction("Cycle");
+            map.Enable();
         }
 
         // Le serveur renvoie la liste à chaque capture : on reste sur le même coéquipier s'il est encore libre.
@@ -164,18 +199,17 @@ namespace Anachronism.Gameplay
                 Watch(_index);
             }
 
-            if (_isReleased || GameMenuState.IsInputBlocked || Mouse.current == null)
+            if (_isReleased || GameMenuState.IsInputBlocked)
                 return;
 
             // Le retrait de l'avatar libère la souris (PlayerNetworkSetup.DisableLocalControl) : on la reprend.
             if (UnityEngine.Cursor.lockState != CursorLockMode.Locked)
                 OnInputBlockedChanged(false);
 
-            Mouse mouse = Mouse.current;
-            float scroll = mouse.scroll.ReadValue().y;
-            if (mouse.leftButton.wasPressedThisFrame || scroll < 0f)
+            float cycle = _cycleAction != null ? _cycleAction.ReadValue<float>() : 0f;
+            if (WasPressed(_nextAction) || cycle < 0f)
                 Watch(_index + 1);
-            else if (mouse.rightButton.wasPressedThisFrame || scroll > 0f)
+            else if (WasPressed(_previousAction) || cycle > 0f)
                 Watch(_index - 1);
         }
 
@@ -246,6 +280,8 @@ namespace Anachronism.Gameplay
             HideWatchedBody();
             WatchedChanged?.Invoke(_index, _teammates.Count);
         }
+
+        private static bool WasPressed(InputAction action) => action != null && action.WasPressedThisFrame();
 
         /// <summary>Index ramené dans la liste en boucle (après le dernier, le premier ; avant le premier, le dernier).
         /// Fonction pure ; count à 0 : renvoie 0.</summary>
