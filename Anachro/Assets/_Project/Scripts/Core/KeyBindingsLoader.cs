@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Anachronism.Core
 {
     /// <summary>Fournit l'asset d'actions du joueur à KeyBindings, qui y applique les touches sauvegardées.</summary>
-    public sealed class KeyBindingsSettings : MonoBehaviour
+    public sealed class KeyBindingsLoader : MonoBehaviour
     {
         [SerializeField] private InputActionAsset _actions;
 

@@ -33,13 +33,6 @@ namespace Anachronism.UI
             new("PushToTalk", null, 0, "Parler (appuyer pour parler)")
         };
 
-        // Lues directement par le code (menu, panneaux de dev, affichage) : les prendre déclencherait deux choses à la fois.
-        private static readonly string[] ReservedPaths =
-        {
-            "<Keyboard>/anyKey", "<Keyboard>/escape", "<Keyboard>/f1", "<Keyboard>/f2", "<Keyboard>/f5", "<Keyboard>/f7",
-            "<Keyboard>/f11", "<Mouse>/press"
-        };
-
         private readonly List<Row> _rows = new();
         private readonly Button _resetButton;
         private InputActionRebindingExtensions.RebindingOperation _operation;
@@ -114,7 +107,7 @@ namespace Anachronism.UI
                 .WithMatchingEventsBeingSuppressed()
                 .OnComplete(_ => EndRebind(row, previousPath, wasEnabled, true))
                 .OnCancel(_ => EndRebind(row, previousPath, wasEnabled, false));
-            foreach (string reservedPath in ReservedPaths)
+            foreach (string reservedPath in ReservedKeys.Paths)
                 _operation.WithControlsExcluding(reservedPath);
             _operation.Start();
         }

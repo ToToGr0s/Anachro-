@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Anachronism.Core
@@ -12,7 +13,7 @@ namespace Anachronism.Core
         /// <summary>Une touche a changé (à sauvegarder).</summary>
         public static event Action Changed;
 
-        /// <summary>Null tant que KeyBindingsSettings (Boot) ne l'a pas fourni.</summary>
+        /// <summary>Null tant que KeyBindingsLoader (Boot) ne l'a pas fourni.</summary>
         public static InputActionAsset Actions { get; private set; }
 
         public static void Initialize(InputActionAsset actions)
@@ -22,7 +23,21 @@ namespace Anachronism.Core
             if (string.IsNullOrEmpty(overrides))
                 actions.RemoveAllBindingOverrides();
             else
+                LoadOverrides(actions, overrides);
+        }
+
+        // Un bindings.json abîmé ou écrit pour d'anciennes actions ne doit pas bloquer le lancement : touches par défaut.
+        private static void LoadOverrides(InputActionAsset actions, string overrides)
+        {
+            try
+            {
                 actions.LoadBindingOverridesFromJson(overrides);
+            }
+            catch (Exception exception)
+            {
+                actions.RemoveAllBindingOverrides();
+                Debug.LogWarning($"[KeyBindings] bindings.json ignoré, touches par défaut : {exception.Message}");
+            }
         }
 
         // Sans rechargement de domaine, les surcharges resteraient sur l'asset après l'arrêt du Play mode.
