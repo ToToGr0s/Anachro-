@@ -978,6 +978,8 @@ MonoBehaviour:
     ScenePath: Assets/_Project/Scenes/Maps/Bar.unity
   - DisplayName: "March\xE9"
     ScenePath: "Assets/_Project/Scenes/Maps/March\xE9.unity"
+  - DisplayName: Bar (ancien)
+    ScenePath: Assets/_Project/Scenes/Maps/Map01.unity
 --- !u!114 &1418230406
 MonoBehaviour:
   m_ObjectHideFlags: 0
