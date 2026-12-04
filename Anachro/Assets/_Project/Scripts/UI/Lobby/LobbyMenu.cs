@@ -50,6 +50,7 @@ namespace Anachronism.UI
         private Button _optionsButton;
         private VisualElement _settingsMenu;
         private Button _settingsCloseButton;
+        private SettingsMenuController _settingsController;
         private Button _localHostButton;
         private Button _localJoinButton;
         private Button _soloRoleButton;
@@ -137,6 +138,7 @@ namespace Anachronism.UI
             _optionsButton = root.Q<Button>("options-button");
             _settingsMenu = root.Q<VisualElement>("settings-menu");
             _settingsCloseButton = _settingsMenu.Q<Button>("closeButton");
+            _settingsController = new SettingsMenuController(_settingsMenu);
             _localHostButton = root.Q<Button>("local-host-button");
             _localJoinButton = root.Q<Button>("local-join-button");
             _soloRoleButton = root.Q<Button>("solo-role-button");
@@ -167,6 +169,7 @@ namespace Anachronism.UI
             _quitButton.clicked -= OnQuitClicked;
             _optionsButton.clicked -= OnOptionsClicked;
             _settingsCloseButton.clicked -= OnSettingsCloseClicked;
+            _settingsController.Dispose();
             _localHostButton.clicked -= OnLocalHostClicked;
             _localJoinButton.clicked -= OnLocalJoinClicked;
             _soloRoleButton.clicked -= OnSoloRoleClicked;
@@ -457,12 +460,14 @@ namespace Anachronism.UI
 
         private void OnOptionsClicked()
         {
+            _settingsController.Refresh();
             SetVisible(_homePanel, false);
             SetVisible(_settingsMenu, true);
         }
 
         private void OnSettingsCloseClicked()
         {
+            _settingsController.Save();
             SetVisible(_settingsMenu, false);
             SetVisible(_homePanel, _currentScreen == MenuScreen.Home);
         }

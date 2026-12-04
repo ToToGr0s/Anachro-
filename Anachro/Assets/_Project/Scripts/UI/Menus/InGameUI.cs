@@ -1,9 +1,8 @@
 using Anachronism.Core;
+using Anachronism.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Button = UnityEngine.UIElements.Button;
-using Slider = UnityEngine.UIElements.Slider;
-using Toggle = UnityEngine.UIElements.Toggle;
 
 namespace Anachronism
 {
@@ -52,9 +51,8 @@ namespace Anachronism
         
         //settings
         private VisualElement Settings;
-        private Slider masterVolumeSlider;
-        private Toggle fullScreenToggle;
         private Button closeButton;
+        private SettingsMenuController _settingsController;
         
         private void OnEnable()
         {
@@ -89,9 +87,8 @@ namespace Anachronism
 
             //settings
             Settings = root.Q<VisualElement>("settingsGroup");
-            masterVolumeSlider = root.Q<Slider>("masterVolumeSlider");
-            fullScreenToggle = root.Q<Toggle>("fullScreenToggle");
             closeButton = root.Q<Button>("closeButton");
+            _settingsController = new SettingsMenuController(Settings);
             
             OpenMenu(inGameUIGroup);
             SetFugitive(isFugitive);
@@ -115,8 +112,6 @@ namespace Anachronism
             quitQuitButton.RegisterCallback<ClickEvent>(OnQuitQuit);
             
             //settings
-            masterVolumeSlider.RegisterCallback<ChangeEvent<float>>(OnMasterVolumeChanged);
-            fullScreenToggle.RegisterCallback<ChangeEvent<bool>>(OnFullScreenToggleChanged);
             closeButton.RegisterCallback<ClickEvent>(OnClose);
         }
 
@@ -137,9 +132,8 @@ namespace Anachronism
             quitQuitButton.UnregisterCallback<ClickEvent>(OnQuitQuit);
             
             //settings
-            masterVolumeSlider.UnregisterCallback<ChangeEvent<float>>(OnMasterVolumeChanged);
-            fullScreenToggle.UnregisterCallback<ChangeEvent<bool>>(OnFullScreenToggleChanged);
             closeButton.UnregisterCallback<ClickEvent>(OnClose);
+            _settingsController.Dispose();
 
         }
         
@@ -172,6 +166,7 @@ namespace Anachronism
         {
             if (isPopUpOpen == false)
             {
+                _settingsController.Refresh();
                 OpenMenu(Settings);
                 CloseMenu(pauseGroup);
             }
@@ -197,18 +192,9 @@ namespace Anachronism
         }
             
         //settings
-        private void OnMasterVolumeChanged(ChangeEvent<float> changed)
-        {
-            ChangeVolume(masterVolumeSlider);
-        }
-
-        private void OnFullScreenToggleChanged(ChangeEvent<bool> changed)
-        {
-            FullScreen(fullScreenToggle.value);
-        }
-
         private void OnClose(ClickEvent clicked)
         {
+            _settingsController.Save();
             OpenMenu(pauseGroup);
             CloseMenu(Settings);
         }
@@ -269,6 +255,7 @@ namespace Anachronism
         // Échap ferme aussi la pop-up et les options : la pop-up n'avait pas de bouton annuler.
         public void ClosePause()
         {
+            _settingsController.Save();
             CloseMenu(pauseGroup);
             CloseMenu(popUpGroup);
             CloseMenu(Settings);
@@ -286,20 +273,6 @@ namespace Anachronism
         protected void ExitGame()
         {
             Application.Quit();
-        }
-            
-        //settings
-        private void FullScreen(bool fullscreen)
-        {
-            Screen.fullScreen = fullscreen;
-        }
-
-        private void ChangeVolume(Slider volumeSlider) //might add a parameter for the associated volume producer
-        {
-            float volume = volumeSlider.value;
-            //complete function below
-            // TODO (Hanaé) : brancher le volume général (le curseur ne fait encore rien).
-            
         }
     }
 }
