@@ -40,7 +40,8 @@ namespace Anachronism.Network
             if (npcs == null)
                 return false;
 
-            npcs.RespawnAll();
+            // En pause de debug (F7), la boucle des PNJ est coupée et refuserait l'ordre.
+            DebugPause.RunWithNpcsReleased(npcs.RespawnAll);
             return true;
         }
 

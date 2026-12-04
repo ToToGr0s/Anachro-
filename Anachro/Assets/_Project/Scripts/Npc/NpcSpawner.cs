@@ -35,7 +35,12 @@ namespace Anachronism.Npc
             _scene = scene;
             _network = network;
             _canSpawn = IsProfileValid();
+            HeldItem heldItem = _canSpawn ? _profile.Prefab.transform.root.GetComponentInChildren<HeldItem>(true) : null;
+            CarrierRatio = heldItem != null ? heldItem.CarrierRatio : 0f;
         }
+
+        // Share of the NPCs holding an item, read once on the prefab (GameplayTuning through its HeldItem).
+        public float CarrierRatio { get; }
 
         private bool IsOnline => _network != null && _network.IsServerStarted;
 
@@ -59,8 +64,10 @@ namespace Anachronism.Npc
 
         private float MinSqrDistance => _crowdSettings.MinDistanceFromPlayers * _crowdSettings.MinDistanceFromPlayers;
 
-        public NpcAgent Spawn()
+        // hasItem: the NPC really got an item (online only, and the era must have items to give).
+        public NpcAgent Spawn(bool holdsItem, out bool hasItem)
         {
+            hasItem = false;
             if (!_canSpawn)
                 return null;
 
@@ -81,8 +88,13 @@ namespace Anachronism.Npc
             {
                 NetworkNpc networkNpc = npc.Body.GetComponentInChildren<NetworkNpc>();
                 if (networkNpc != null)
+                {
                     networkNpc.SetSpawnProfile(_profile);
+                    networkNpc.SetSpawnItem(holdsItem);
+                }
                 _network.ServerManager.Spawn(npc.Body.gameObject, null, _scene);
+                // Spawn runs OnStartServer right away: the item is already given or refused.
+                hasItem = networkNpc != null && networkNpc.HasItem;
             }
             return npc;
         }

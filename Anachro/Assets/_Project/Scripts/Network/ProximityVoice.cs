@@ -1,32 +1,47 @@
 using System;
 using System.Collections.Generic;
-using Anachronism.Core;
+using Concentus;
+using Concentus.Enums;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Transporting;
-using Steamworks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Anachronism.Network
 {
     /// <summary>
-    /// Vocal de proximité (T10), sur l'avatar. Voix captée et compressée par Steam (SteamUser), envoyée à l'hôte, qui ne
-    /// la relaie qu'aux joueurs à portée (un client modifié n'entend pas toute la carte), jouée en 3D sur l'avatar.
-    /// Aucun indicateur de parole (règle réseau 9). Sans Steam (partie locale Tugboat), pas de voix.
-    /// Push-to-talk (touche V) ou activation vocale : Steam ne renvoie de données que quand on parle.
+    /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), compressée en Opus
+    /// 16 kHz (Concentus, C# pur), envoyée à l'hôte, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
+    /// Aucun indicateur de parole (règle réseau 9). Réglages (MicDevice, OutputVolume, IsPushToTalk) exposés pour l'UI.
     /// </summary>
     public sealed class ProximityVoice : NetworkBehaviour
     {
         private const string PushToTalkPrefKey = "Anachro.Voice.PushToTalk";
+        private const string MicDevicePrefKey = "Anachro.Voice.MicDevice";
+        private const string VolumePrefKey = "Anachro.Voice.Volume";
         // Bornes de la RPC (toute RPC client → serveur est hostile) : taille d'un paquet et cadence.
-        private const int MaxPacketBytes = 8192;
-        // Un message non fiable doit tenir dans un paquet du transport (~1 Ko Tugboat, ~1,2 Ko Steam) : au-delà (voix
-        // accumulée après une saccade), il part en fiable, que FishNet sait découper.
-        private const int MaxUnreliableBytes = 1000;
-        private const float MaxPacketsPerSecond = 30f;
-        // Envoi groupé : 10 paquets par seconde, assez court pour ne pas s'entendre en retard.
-        private const float SendInterval = 0.1f;
+        // Une trame Opus de 20 ms à 24 kbit/s fait ~60 octets (pics VBR ~150) : plus large, un client modifié ferait
+        // relayer du bruit à tout le monde. Reste sous la limite du canal non fiable (pas de renvoi qui bloque).
+        private const int MaxPacketBytes = 250;
+        // Une trame Opus par paquet : 50 paquets/s en parole continue, marge pour les rafales après une image lente.
+        private const float MaxPacketsPerSecond = 75f;
+        // Le micro est relu 20 fois par seconde ; les trames complètes partent aussitôt.
+        private const float SendInterval = 0.05f;
+        private const int CaptureRate = 16000;
+        // Trame Opus de 20 ms : la taille standard pour la voix, ~60 octets à 24 kbit/s (contre 640 en PCM brut).
+        private const int OpusFrameSamples = CaptureRate / 50;
+        private const int OpusBitrate = 24000;
+        // Concentus est du C# pur : complexité moyenne pour ne pas charger le thread principal.
+        private const int OpusComplexity = 5;
+        // Sortie du décodeur : la trame Opus la plus longue (60 ms) ; au-delà le paquet est rejeté.
+        private const int MaxDecodedSamples = CaptureRate * 60 / 1000;
+        // Au-delà, le retard de capture (image lente) est jeté plutôt qu'envoyé en retard.
+        private const int MaxSendBacklogSamples = CaptureRate / 10;
+        // Retard toléré côté écoute en plus du bloc que lit Unity ; le surplus est jeté pour rattraper le direct.
+        private const int MaxPlaybackLagSamples = CaptureRate / 10;
+        private const int MicLoopLengthSec = 1;
+        private const float VoiceActivationThreshold = 0.01f;
 
         // Côté hôte : les avatars qui peuvent écouter, pour trouver ceux à portée sans chercher dans la scène.
         private static readonly List<ProximityVoice> ServerVoices = new List<ProximityVoice>();
@@ -34,22 +49,29 @@ namespace Anachronism.Network
         [Tooltip("Source 3D de la voix (enfant à hauteur de tête).")]
         [SerializeField] private AudioSource _audioSource;
 
-        private readonly byte[] _captureBuffer = new byte[MaxPacketBytes];
-        private readonly byte[] _compressedBuffer = new byte[MaxPacketBytes];
-        private readonly object _ringLock = new object();
-        private byte[] _pcmBuffer;
-        private float[] _ring;
-        private int _ringRead;
-        private int _ringCount;
-        private uint _sampleRate;
-        private bool _isRecording;
+        // Capture (owner)
+        private AudioClip _micClip;
+        private string _activeMicDevice;
+        private string _micDeviceOnStart;
+        private int _micReadPos;
+        private float[] _clipBuffer;
+        private byte[] _sendBuffer;
         private float _nextSendTime;
+        private IOpusEncoder _encoder;
+        private float[] _frameBuffer;
+        private int _frameFill;
+        private bool _hasEncoderFailed;
+        private string _failedMicDevice;
+
+        // Relay (server)
         private float _packetBudget = MaxPacketsPerSecond;
         private float _lastPacketTime;
         private ProximityVoice _originServer;
-        private bool _voiceActive;
-        private float _voiceActiveTimeout;
-        private Texture2D _dotTexture;
+
+        // Playback (client) : une voix par locuteur (clé = ClientId), lue sur le thread audio.
+        private readonly object _streamsLock = new object();
+        private Dictionary<int, VoiceStream> _streams;
+        private float[] _decodeBuffer;
 
         /// <summary>Préférence du joueur (menu options d'Olivier, O10) : vrai = parler en maintenant V, faux = activation vocale.</summary>
         public static bool IsPushToTalk
@@ -58,7 +80,17 @@ namespace Anachronism.Network
             set => PlayerPrefs.SetInt(PushToTalkPrefKey, value ? 1 : 0);
         }
 
-        private static bool IsSteamReady => SteamService.Instance != null && SteamService.Instance.IsInitialized;
+        public static string MicDevice
+        {
+            get => PlayerPrefs.GetString(MicDevicePrefKey, "");
+            set => PlayerPrefs.SetString(MicDevicePrefKey, value ?? "");
+        }
+
+        public static float OutputVolume
+        {
+            get => PlayerPrefs.GetFloat(VolumePrefKey, 1f);
+            set => PlayerPrefs.SetFloat(VolumePrefKey, Mathf.Clamp01(value));
+        }
 
         public override void OnStartServer()
         {
@@ -83,9 +115,8 @@ namespace Anachronism.Network
         public override void OnStopClient()
         {
             base.OnStopClient();
-            if (IsOwner && _isRecording && IsSteamReady)
-                SteamUser.StopVoiceRecording();
-            _isRecording = false;
+            StopCapture();
+            StopPlayback();
         }
 
         /// <summary>
@@ -95,48 +126,162 @@ namespace Anachronism.Network
         [Server]
         public void SetVoiceOriginServer(ProximityVoice origin) => _originServer = origin == this ? null : origin;
 
+        private void StartCapture()
+        {
+            StopCapture();
+
+            string[] devices = Microphone.devices;
+            if (devices.Length == 0)
+                return;
+
+            string wanted = MicDevice;
+            _micDeviceOnStart = wanted;
+            string device = null;
+
+            if (!string.IsNullOrEmpty(wanted))
+            {
+                foreach (string d in devices)
+                {
+                    if (d == wanted) { device = d; break; }
+                }
+            }
+            // device null → Microphone.Start(null) utilise le micro par défaut du système.
+
+            _micClip = Microphone.Start(device, true, MicLoopLengthSec, CaptureRate);
+            if (_micClip == null)
+                return;
+            _activeMicDevice = device;
+            _micReadPos = 0;
+            _clipBuffer = new float[CaptureRate * MicLoopLengthSec];
+            _sendBuffer = new byte[MaxPacketBytes];
+            _frameBuffer = new float[OpusFrameSamples];
+            _frameFill = 0;
+            _encoder = OpusCodecFactory.CreateEncoder(CaptureRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
+            _encoder.Bitrate = OpusBitrate;
+            _encoder.Complexity = OpusComplexity;
+            _encoder.SignalType = OpusSignal.OPUS_SIGNAL_VOICE;
+        }
+
+        private void StopCapture()
+        {
+            if (_micClip != null)
+            {
+                Microphone.End(_activeMicDevice);
+                Destroy(_micClip);
+                _micClip = null;
+            }
+
+            // Nouveau micro ou retour au lobby : l'encodeur repart de zéro, sans trame entamée.
+            (_encoder as IDisposable)?.Dispose();
+            _encoder = null;
+            _frameFill = 0;
+        }
+
         private void Update()
         {
-            if (!IsOwner || !IsSteamReady)
+            if (!IsOwner)
+                return;
+
+            MatchManager match = MatchManager.Instance;
+            bool shouldCapture = !IsVoiceMuted(match);
+
+            // Encodeur en échec : pas de relance à chaque frame, seulement quand le joueur change de micro.
+            if (_hasEncoderFailed && MicDevice != _failedMicDevice)
+                _hasEncoderFailed = false;
+
+            // Démarrer / couper le micro selon la phase de jeu.
+            if (shouldCapture && _micClip == null && !_hasEncoderFailed)
+                StartCapture();
+            else if (!shouldCapture && _micClip != null)
+                StopCapture();
+
+            // Redémarrer si le joueur a changé de micro dans les réglages.
+            if (_micClip != null && MicDevice != _micDeviceOnStart)
             {
-                if (IsOwner && !IsSteamReady)
-                    Debug.LogWarning("[Voice] Steam pas prêt, micro désactivé");
+                StopCapture();
+                if (shouldCapture)
+                    StartCapture();
+            }
+
+            if (_micClip == null)
+                return;
+
+            Keyboard keyboard = Keyboard.current;
+            bool wantsToTalk = !IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
+            if (!wantsToTalk)
+            {
+                // À l'appui sur V, partir du présent : ce qui a été dit avant ne s'ajoute pas en retard.
+                _micReadPos = Microphone.GetPosition(_activeMicDevice);
+                _frameFill = 0;
                 return;
             }
 
-            Keyboard keyboard = Keyboard.current;
-            bool wantsToTalk = !IsVoiceMuted(MatchManager.Instance)
-                && (!IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed));
-            if (wantsToTalk != _isRecording)
-            {
-                if (wantsToTalk)
-                {
-                    SteamUser.StartVoiceRecording();
-                    Debug.Log("[Voice] Micro ON (push-to-talk=" + IsPushToTalk + ")");
-                }
-                else
-                {
-                    SteamUser.StopVoiceRecording();
-                    Debug.Log("[Voice] Micro OFF");
-                }
-                _isRecording = wantsToTalk;
-            }
-
-            // Steam rend encore la fin de la phrase juste après l'arrêt : on continue de lire même sans enregistrer.
             if (Time.unscaledTime < _nextSendTime)
                 return;
             _nextSendTime = Time.unscaledTime + SendInterval;
 
-            if (SteamUser.GetAvailableVoice(out uint available) != EVoiceResult.k_EVoiceResultOK || available == 0)
-                return;
-            if (SteamUser.GetVoice(true, _captureBuffer, (uint)_captureBuffer.Length, out uint written) != EVoiceResult.k_EVoiceResultOK
-                || written == 0)
+            int micPos = Microphone.GetPosition(_activeMicDevice);
+            int totalSamples = _micClip.samples;
+            int samplesToRead = micPos - _micReadPos;
+            if (samplesToRead < 0)
+                samplesToRead += totalSamples;
+            if (samplesToRead == 0)
                 return;
 
-            Debug.Log($"[Voice] Envoi {written} octets au serveur");
-            _voiceActive = true;
-            _voiceActiveTimeout = Time.unscaledTime + 0.3f;
-            VoiceServerRpc(new ArraySegment<byte>(_captureBuffer, 0, (int)written), ChannelFor((int)written));
+            // Lire le clip entier, ne traiter que les nouveaux échantillons.
+            _micClip.GetData(_clipBuffer, 0);
+
+            // En activation vocale, ignorer le silence.
+            if (!IsPushToTalk)
+            {
+                float peak = 0f;
+                for (int i = 0; i < samplesToRead; i++)
+                {
+                    float abs = Mathf.Abs(_clipBuffer[(_micReadPos + i) % totalSamples]);
+                    if (abs > peak) peak = abs;
+                }
+                if (peak < VoiceActivationThreshold)
+                {
+                    _micReadPos = micPos;
+                    _frameFill = 0;
+                    return;
+                }
+            }
+
+            // Si trop d'échantillons accumulés (saccade), garder les plus récents.
+            int startOffset = 0;
+            if (samplesToRead > MaxSendBacklogSamples)
+            {
+                startOffset = samplesToRead - MaxSendBacklogSamples;
+                samplesToRead = MaxSendBacklogSamples;
+            }
+
+            // Une trame Opus de 20 ms par paquet ; le reste attend l'envoi suivant.
+            for (int i = 0; i < samplesToRead; i++)
+            {
+                _frameBuffer[_frameFill++] = Mathf.Clamp(_clipBuffer[(_micReadPos + startOffset + i) % totalSamples], -1f, 1f);
+                if (_frameFill < OpusFrameSamples)
+                    continue;
+
+                _frameFill = 0;
+                int bytes;
+                try
+                {
+                    bytes = _encoder.Encode(_frameBuffer, OpusFrameSamples, _sendBuffer, _sendBuffer.Length);
+                }
+                catch (Exception e)
+                {
+                    // Sinon l'erreur reviendrait à chaque frame : micro coupé jusqu'au prochain changement de micro.
+                    Debug.LogError($"[ProximityVoice] Encodage Opus impossible, micro coupé : {e.Message}");
+                    _hasEncoderFailed = true;
+                    _failedMicDevice = MicDevice;
+                    StopCapture();
+                    return;
+                }
+                if (bytes > 0)
+                    VoiceServerRpc(new ArraySegment<byte>(_sendBuffer, 0, bytes));
+            }
+            _micReadPos = micPos;
         }
 
         // RequireOwnership (par défaut) : on ne parle qu'avec sa propre voix. Taille et cadence bornées.
@@ -179,101 +324,141 @@ namespace Anachronism.Network
                         continue;
                 }
 
-                Debug.Log($"[Voice] Hôte relaie {data.Count} octets vers {listenerConnection.ClientId}");
-                origin.TargetPlayVoice(listenerConnection, data, ChannelFor(data.Count));
+                origin.TargetPlayVoice(listenerConnection, Owner.ClientId, data);
             }
         }
 
+        // speakerId : plusieurs voix peuvent sortir du même avatar (prison C06). Opus garde un état entre les trames :
+        // chaque voix a son décodeur et son tampon, mixés à la lecture.
         [TargetRpc]
-        private void TargetPlayVoice(NetworkConnection listener, ArraySegment<byte> data, Channel channel = Channel.Unreliable)
+        private void TargetPlayVoice(NetworkConnection listener, int speakerId, ArraySegment<byte> data,
+            Channel channel = Channel.Unreliable)
         {
-            if (!IsSteamReady || _ring == null || data.Count > _compressedBuffer.Length)
+            if (_streams == null || _decodeBuffer == null || data.Count == 0)
                 return;
 
-            Buffer.BlockCopy(data.Array, data.Offset, _compressedBuffer, 0, data.Count);
-            EVoiceResult result = SteamUser.DecompressVoice(_compressedBuffer, (uint)data.Count, _pcmBuffer, (uint)_pcmBuffer.Length,
-                out uint bytes, _sampleRate);
-            if (result != EVoiceResult.k_EVoiceResultOK)
-                return;
-
-            // PCM 16 bits mono, petit-boutiste. Tampon plein (retard qui s'accumule) : les plus vieux échantillons sautent.
-            int samples = (int)bytes / 2;
-            lock (_ringLock)
+            VoiceStream stream;
+            lock (_streamsLock)
             {
-                for (int i = 0; i < samples; i++)
+                if (!_streams.TryGetValue(speakerId, out stream))
                 {
-                    float sample = (short)(_pcmBuffer[i * 2] | (_pcmBuffer[i * 2 + 1] << 8)) / 32768f;
-                    int write = (_ringRead + _ringCount) % _ring.Length;
-                    _ring[write] = sample;
-                    if (_ringCount < _ring.Length)
-                        _ringCount++;
-                    else
-                        _ringRead = (_ringRead + 1) % _ring.Length;
+                    stream = new VoiceStream(OpusCodecFactory.CreateDecoder(CaptureRate, 1), CaptureRate);
+                    _streams.Add(speakerId, stream);
                 }
             }
+
+            // L'hôte ne relit pas l'Opus : un client modifié peut envoyer n'importe quoi, le décodeur ne doit pas planter.
+            // Décodeur utilisé seulement ici (thread principal) : décodage hors verrou.
+            int samples;
+            try
+            {
+                samples = stream.Decoder.Decode(new ReadOnlySpan<byte>(data.Array, data.Offset, data.Count), _decodeBuffer,
+                    _decodeBuffer.Length, false);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+
+            lock (_streamsLock)
+                stream.Write(_decodeBuffer, samples);
         }
 
         // Choix de Théo : pas de vocal de proximité au lobby. Écran de fin et capturé : gardé.
         // Sans MatchManager (test rapide en éditeur), la voix reste active.
         private static bool IsVoiceMuted(MatchManager match) => match != null && match.Phase == GamePhase.Lobby;
 
-        private static Channel ChannelFor(int bytes) => bytes <= MaxUnreliableBytes ? Channel.Unreliable : Channel.Reliable;
-
         private void StartPlayback()
         {
-            if (!IsSteamReady || _audioSource == null)
+            if (_audioSource == null)
                 return;
 
-            _sampleRate = SteamUser.GetVoiceOptimalSampleRate();
-            _pcmBuffer = new byte[_sampleRate * 2];
-            _ring = new float[_sampleRate];
+            lock (_streamsLock)
+                _streams = new Dictionary<int, VoiceStream>();
+            _decodeBuffer = new float[MaxDecodedSamples];
 
             MatchManager match = MatchManager.Instance;
             _audioSource.maxDistance = match != null ? match.VoiceRange : MatchPresetTable.DefaultVoiceRange;
-            _audioSource.clip = AudioClip.Create("Voix", (int)_sampleRate, 1, (int)_sampleRate, true, OnAudioRead);
+            _audioSource.volume = OutputVolume;
+            _audioSource.clip = AudioClip.Create("Voix", CaptureRate, 1, CaptureRate, true, OnAudioRead);
             _audioSource.loop = true;
             _audioSource.Play();
         }
 
-        private void OnGUI()
+        private void StopPlayback()
         {
-            if (!IsOwner)
-                return;
-
-            if (_voiceActive && Time.unscaledTime > _voiceActiveTimeout)
-                _voiceActive = false;
-
-            if (_dotTexture == null)
+            lock (_streamsLock)
             {
-                _dotTexture = new Texture2D(1, 1);
-                _dotTexture.SetPixel(0, 0, Color.white);
-                _dotTexture.Apply();
+                if (_streams == null)
+                    return;
+                foreach (VoiceStream stream in _streams.Values)
+                    (stream.Decoder as IDisposable)?.Dispose();
+                _streams = null;
             }
-
-            Color color = _voiceActive ? Color.green : (_isRecording ? new Color(1f, 0.5f, 0f) : Color.red);
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(Screen.width / 2f - 8f, 12f, 16f, 16f), _dotTexture);
-            GUI.color = Color.white;
         }
 
-        // Thread audio : on vide le tampon, du silence quand personne ne parle.
+        // Thread audio : on mixe les voix, du silence quand personne ne parle.
         private void OnAudioRead(float[] data)
         {
-            lock (_ringLock)
+            Array.Clear(data, 0, data.Length);
+            lock (_streamsLock)
             {
-                for (int i = 0; i < data.Length; i++)
+                if (_streams == null)
+                    return;
+                foreach (VoiceStream stream in _streams.Values)
+                    stream.MixInto(data, MaxPlaybackLagSamples);
+            }
+
+            for (int i = 0; i < data.Length; i++)
+                data[i] = Mathf.Clamp(data[i], -1f, 1f);
+        }
+
+        /// <summary>Voix d'un locuteur côté écoute : son décodeur Opus et son tampon. Accès au tampon sous verrou.</summary>
+        private sealed class VoiceStream
+        {
+            private readonly float[] _ring;
+            private int _read;
+            private int _count;
+
+            public VoiceStream(IOpusDecoder decoder, int capacity)
+            {
+                Decoder = decoder;
+                _ring = new float[capacity];
+            }
+
+            public IOpusDecoder Decoder { get; }
+
+            // Tampon plein (retard qui s'accumule) : les plus vieux échantillons sautent.
+            public void Write(float[] samples, int count)
+            {
+                for (int i = 0; i < count; i++)
                 {
-                    if (_ringCount > 0)
-                    {
-                        data[i] = _ring[_ringRead];
-                        _ringRead = (_ringRead + 1) % _ring.Length;
-                        _ringCount--;
-                    }
+                    _ring[(_read + _count) % _ring.Length] = samples[i];
+                    if (_count < _ring.Length)
+                        _count++;
                     else
-                    {
-                        data[i] = 0f;
-                    }
+                        _read = (_read + 1) % _ring.Length;
                 }
+            }
+
+            public void MixInto(float[] output, int maxLagSamples)
+            {
+                // Retard accumulé (rafale réseau, image lente) : on saute les plus vieux échantillons pour revenir au direct.
+                // Mesuré par rapport au bloc demandé, dont Unity choisit la taille.
+                int excess = _count - (output.Length + maxLagSamples);
+                if (excess > 0)
+                {
+                    _read = (_read + excess) % _ring.Length;
+                    _count -= excess;
+                }
+
+                int available = Mathf.Min(_count, output.Length);
+                for (int i = 0; i < available; i++)
+                {
+                    output[i] += _ring[_read];
+                    _read = (_read + 1) % _ring.Length;
+                }
+                _count -= available;
             }
         }
     }
