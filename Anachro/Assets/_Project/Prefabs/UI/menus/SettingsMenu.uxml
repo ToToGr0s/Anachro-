@@ -4,29 +4,29 @@
         <ui:Label text="Options" class="settings-menu__title"/>
         <ui:TabView name="settingsTabs" class="settings-menu__tabs">
             <ui:Tab label="Audio" name="audioTab">
-                <ui:Slider label="Volume général" value="42" high-value="100" name="masterVolumeSlider" class="settings-menu__field"/>
-                <ui:Slider label="Musique" value="100" high-value="100" name="musicVolumeSlider" class="settings-menu__field"/>
-                <ui:Slider label="Effets" value="100" high-value="100" name="sfxVolumeSlider" class="settings-menu__field"/>
-                <ui:Slider label="Voix des joueurs" value="100" high-value="100" name="voiceVolumeSlider" class="settings-menu__field"/>
-                <ui:DropdownField label="Micro" name="microphoneDropdown" class="settings-menu__field"/>
-                <ui:Slider label="Volume de mon micro" value="100" high-value="200" name="microphoneGainSlider" class="settings-menu__field"/>
-                <ui:DropdownField label="Mode du micro" choices="Appuyer pour parler,Toujours actif" index="0" name="voiceModeDropdown" class="settings-menu__field"/>
+                <ui:Slider label="Volume général" value="42" high-value="100" name="masterVolumeSlider" class="settings-menu__field" tooltip="Volume de tout le jeu."/>
+                <ui:Slider label="Musique" value="100" high-value="100" name="musicVolumeSlider" class="settings-menu__field" tooltip="Volume de la musique."/>
+                <ui:Slider label="Effets" value="100" high-value="100" name="sfxVolumeSlider" class="settings-menu__field" tooltip="Volume des effets sonores : outils, tirs, ambiance."/>
+                <ui:Slider label="Voix des joueurs" value="100" high-value="100" name="voiceVolumeSlider" class="settings-menu__field" tooltip="Volume des voix des autres joueurs."/>
+                <ui:DropdownField label="Micro" name="microphoneDropdown" class="settings-menu__field" tooltip="Micro utilisé pour parler aux autres joueurs. « Par défaut » suit le micro choisi dans Windows."/>
+                <ui:Slider label="Volume de mon micro" value="100" high-value="200" name="microphoneGainSlider" class="settings-menu__field" tooltip="Volume de ta voix chez les autres joueurs. Au-dessus de 100 %, ta voix est amplifiée."/>
+                <ui:DropdownField label="Mode du micro" choices="Appuyer pour parler,Toujours actif" index="0" name="voiceModeDropdown" class="settings-menu__field" tooltip="Appuyer pour parler : maintiens V pour parler. Toujours actif : ta voix part dès que tu parles."/>
             </ui:Tab>
             <ui:Tab label="Graphismes" name="graphicsTab">
-                <ui:Toggle label="Plein écran" name="fullScreenToggle" class="settings-menu__field"/>
-                <ui:DropdownField label="Résolution" name="resolutionDropdown" class="settings-menu__field"/>
-                <ui:DropdownField label="Qualité" choices="Basse,Moyenne,Haute" index="2" name="qualityDropdown" class="settings-menu__field"/>
-                <ui:Toggle label="Synchronisation verticale" name="vSyncToggle" class="settings-menu__field"/>
+                <ui:Toggle label="Plein écran" name="fullScreenToggle" class="settings-menu__field" tooltip="Affiche le jeu sur tout l'écran. Décoché, le jeu s'ouvre dans une fenêtre."/>
+                <ui:DropdownField label="Résolution" name="resolutionDropdown" class="settings-menu__field" tooltip="Taille de l'image en pixels. Une résolution plus basse peut améliorer les performances."/>
+                <ui:DropdownField label="Qualité" choices="Basse,Moyenne,Haute" index="2" name="qualityDropdown" class="settings-menu__field" tooltip="Niveau de détail des graphismes. Bientôt disponible."/>
+                <ui:Toggle label="Synchronisation verticale" name="vSyncToggle" class="settings-menu__field" tooltip="Cale les images sur l'écran pour éviter qu'elles se déchirent. Peut ajouter un léger délai."/>
             </ui:Tab>
             <ui:Tab label="Commandes" name="controlsTab">
-                <ui:Slider label="Sensibilité de la souris" value="1" low-value="0.1" high-value="5" name="mouseSensitivitySlider" class="settings-menu__field"/>
-                <ui:Toggle label="Inverser l'axe vertical" name="invertYToggle" class="settings-menu__field"/>
+                <ui:Slider label="Sensibilité de la souris" value="1" low-value="0.1" high-value="5" name="mouseSensitivitySlider" class="settings-menu__field" tooltip="Vitesse de la caméra quand tu bouges la souris."/>
+                <ui:Toggle label="Inverser l'axe vertical" name="invertYToggle" class="settings-menu__field" tooltip="Pousser la souris vers l'avant fait regarder vers le bas, comme dans un avion."/>
                 <ui:Label text="Touches" class="settings-menu__caption"/>
                 <ui:ScrollView name="bindingsList" class="settings-menu__bindings"/>
             </ui:Tab>
             <ui:Tab label="Accessibilité" name="accessibilityTab">
-                <ui:DropdownField label="Langue" choices="Français,English" index="0" name="languageDropdown" class="settings-menu__field"/>
-                <ui:Slider label="Taille du texte (%)" value="100" low-value="80" high-value="150" name="textScaleSlider" class="settings-menu__field"/>
+                <ui:DropdownField label="Langue" choices="Français,English" index="0" name="languageDropdown" class="settings-menu__field" tooltip="Langue des textes du jeu. Bientôt disponible."/>
+                <ui:Slider label="Taille du texte (%)" value="100" low-value="80" high-value="150" name="textScaleSlider" class="settings-menu__field" tooltip="Taille des menus et des textes. Bientôt disponible."/>
             </ui:Tab>
         </ui:TabView>
         <ui:VisualElement class="settings-menu__footer">

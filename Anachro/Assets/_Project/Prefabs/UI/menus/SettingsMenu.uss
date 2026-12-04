@@ -141,3 +141,23 @@
 .settings-menu__button:hover {
     background-color: rgb(64, 70, 88);
 }
+
+.settings-menu__tooltip {
+    position: absolute;
+    max-width: 560px;
+    padding: 10px 14px;
+    font-size: 18px;
+    white-space: normal;
+    color: rgb(233, 235, 241);
+    background-color: rgb(36, 40, 51);
+    border-width: 1px;
+    border-color: rgba(240, 138, 75, 0.6);
+    border-radius: 8px;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+
+.settings-menu__tooltip--visible {
+    opacity: 1;
+}

@@ -18,6 +18,7 @@ namespace Anachronism.UI
 
         private readonly ISettingsBinder[] _binders;
         private readonly Label _savedLabel;
+        private readonly TooltipPresenter _tooltips;
         private readonly IVisualElementScheduledItem _pendingSave;
         private readonly IVisualElementScheduledItem _hideSavedLabel;
         private bool _hasPendingSave;
@@ -33,6 +34,7 @@ namespace Anachronism.UI
                 new AccessibilitySettingsBinder(menu)
             };
             _savedLabel = menu.Q<Label>("savedLabel");
+            _tooltips = new TooltipPresenter(menu);
 
             _pendingSave = menu.schedule.Execute(Save);
             _pendingSave.Pause();
@@ -68,6 +70,7 @@ namespace Anachronism.UI
             GameSettings.Changed -= OnSettingsChanged;
             foreach (ISettingsBinder binder in _binders)
                 binder.Dispose();
+            _tooltips.Dispose();
         }
 
         private void OnSettingsChanged()
