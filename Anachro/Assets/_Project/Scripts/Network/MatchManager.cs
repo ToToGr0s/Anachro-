@@ -31,6 +31,8 @@ namespace Anachronism.Network
         private readonly SyncVar<uint> _degradationBaseTick = new SyncVar<uint>();
         private readonly SyncVar<float> _degradationPerSecond = new SyncVar<float>(); // 0 = ne monte pas
         private readonly SyncVar<Winner> _winner = new SyncVar<Winner>();
+        // Pause de debug (F7) : tick où le temps de la partie s'est arrêté, 0 = pas en pause. Rien de secret.
+        private readonly SyncVar<uint> _pausedTick = new SyncVar<uint>();
         // Réglages de la prochaine partie, affichés au lobby (T09). La durée de la chasse n'y est pas : elle reste cachée.
         private readonly SyncVar<byte> _nextVillainCount = new SyncVar<byte>();
         private readonly SyncVar<byte> _nextObjectsPerVillain = new SyncVar<byte>();
@@ -88,8 +90,14 @@ namespace Anachronism.Network
         public bool IsPlayingPhase => _phase.Value == GamePhase.Scouting || _phase.Value == GamePhase.Searching || _phase.Value == GamePhase.LastChance;
         /// <summary>Anachronismes posés et pas encore détruits : zéro déclenche le portail (C07).</summary>
         public int ObjectsRemaining => _objectsRemaining.Value;
-        public float Degradation => IsSpawned ? ComputeDegradation(TimeManager.Tick) : 0f;
+        public float Degradation => IsSpawned ? ComputeDegradation(GameTick) : 0f;
         public Winner Winner => _winner.Value;
+        /// <summary>Pause de debug (F7) : chrono, minuterie de la chasse et barre arrêtés, les joueurs jouent toujours.</summary>
+        public bool IsDebugPaused => _pausedTick.Value != 0;
+
+        // Tick du temps de la partie : figé pendant la pause de debug. Les cadences des joueurs (tir, pose) gardent
+        // le vrai tick : ils continuent de jouer.
+        private uint GameTick => _pausedTick.Value != 0 ? _pausedTick.Value : TimeManager.Tick;
 
         /// <summary>Réglages publics de la prochaine partie (lobby, T09). Chez l'hôte, GetNextSettingsServer donne tout.</summary>
         public byte NextVillainCount => _nextVillainCount.Value;
@@ -112,7 +120,7 @@ namespace Anachronism.Network
                     return 0f;
 
                 uint endTick = _phaseEndTick.Value;
-                uint nowTick = TimeManager.Tick;
+                uint nowTick = GameTick;
                 return endTick == 0 || endTick <= nowTick ? 0f : (float)TimeManager.TicksToTime(endTick - nowTick);
             }
         }
@@ -400,8 +408,10 @@ namespace Anachronism.Network
                 TargetAssignRole(players[i], role);
             }
 
+            // Nouvelle partie : fin de la pause de debug (F7), PNJ compris, avant le passage au repérage.
+            DebugPause.Resume();
             _degradationBase.Value = 0f;
-            _degradationBaseTick.Value = TimeManager.Tick;
+            _degradationBaseTick.Value = GameTick;
             _degradationPerSecond.Value = 0f;
             _searchingEndTick = 0;
             _objectsRemaining.Value = 0;
@@ -426,13 +436,13 @@ namespace Anachronism.Network
 
             // La barre ne monte seule qu'en dernière chance : de sa valeur actuelle à 100 % pendant la durée du chrono.
             float degradationRate = phase == GamePhase.LastChance
-                ? LastChanceRate(ComputeDegradation(TimeManager.Tick), _settings.LastChanceDuration, (float)TimeManager.TickDelta)
+                ? LastChanceRate(ComputeDegradation(GameTick), _settings.LastChanceDuration, (float)TimeManager.TickDelta)
                 : 0f;
             if (!Mathf.Approximately(degradationRate, _degradationPerSecond.Value))
                 SetDegradationRate(degradationRate);
 
             _phaseEndTick.Value = duration > 0f
-                ? TimeManager.Tick + TimeManager.TimeToTicks(duration, TickRounding.RoundUp)
+                ? GameTick + TimeManager.TimeToTicks(duration, TickRounding.RoundUp)
                 : 0;
 
             // Réévalue les conditions d'observation (T05 : fugitifs et objets cachés aux chasseurs pendant le repérage).
@@ -445,21 +455,21 @@ namespace Anachronism.Network
             if (phase == GamePhase.Lobby || phase == GamePhase.End)
                 return;
 
-            if (_degradationPerSecond.Value > 0f && ComputeDegradation(TimeManager.Tick) >= 1f)
+            if (_degradationPerSecond.Value > 0f && ComputeDegradation(GameTick) >= 1f)
             {
                 EndMatch(Winner.Villains);
                 return;
             }
 
             // Pendant la chasse, _phaseEndTick vaut 0 (chrono caché) : son échéance est testée à part.
-            if (phase == GamePhase.Searching && TimeManager.Tick >= _searchingEndTick)
+            if (phase == GamePhase.Searching && GameTick >= _searchingEndTick)
             {
                 if (!TryEndForEmptyCamp())
                     SetPhase(GamePhase.LastChance, _settings.LastChanceDuration);
                 return;
             }
 
-            if (_phaseEndTick.Value == 0 || TimeManager.Tick < _phaseEndTick.Value)
+            if (_phaseEndTick.Value == 0 || GameTick < _phaseEndTick.Value)
                 return;
 
             // Personne n'a posé avant la fin du chrono : la chasse commence quand même.
@@ -482,7 +492,7 @@ namespace Anachronism.Network
         [Server]
         private void EnterSearching()
         {
-            _searchingEndTick = TimeManager.Tick + TimeManager.TimeToTicks(_settings.SearchingDuration, TickRounding.RoundUp);
+            _searchingEndTick = GameTick + TimeManager.TimeToTicks(_settings.SearchingDuration, TickRounding.RoundUp);
             SetPhase(GamePhase.Searching, 0f);
         }
 
@@ -495,7 +505,7 @@ namespace Anachronism.Network
             if (_phase.Value != GamePhase.Scouting && _phase.Value != GamePhase.Searching && _phase.Value != GamePhase.LastChance)
                 return;
 
-            uint now = TimeManager.Tick;
+            uint now = GameTick;
             _degradationBase.Value = Mathf.Clamp01(ComputeDegradation(now) + amount);
             _degradationBaseTick.Value = now;
 
@@ -510,7 +520,7 @@ namespace Anachronism.Network
         [Server]
         private void SetDegradationRate(float perSecond)
         {
-            uint now = TimeManager.Tick;
+            uint now = GameTick;
             _degradationBase.Value = ComputeDegradation(now);
             _degradationBaseTick.Value = now;
             _degradationPerSecond.Value = perSecond;
@@ -606,6 +616,33 @@ namespace Anachronism.Network
         {
             if (Debug.isDebugBuild && !_portalOpened && IsPlayingPhase)
                 OpenPortal();
+        }
+
+        /// <summary>
+        /// Met en pause (ou relance) le temps de la partie, pour tout le monde. À la reprise, toutes les échéances
+        /// (chrono, minuterie cachée de la chasse, départ de la barre) sont décalées de la durée de la pause.
+        /// </summary>
+        [Server]
+        public void DebugSetPaused(bool isPaused)
+        {
+            if (!Debug.isDebugBuild || isPaused == IsDebugPaused)
+                return;
+
+            uint now = TimeManager.Tick;
+            if (isPaused)
+            {
+                // 0 veut dire « pas en pause ».
+                _pausedTick.Value = Math.Max(1u, now);
+                return;
+            }
+
+            uint pausedFor = now > _pausedTick.Value ? now - _pausedTick.Value : 0;
+            if (_phaseEndTick.Value != 0)
+                _phaseEndTick.Value += pausedFor;
+            if (_searchingEndTick != 0)
+                _searchingEndTick += pausedFor;
+            _degradationBaseTick.Value += pausedFor;
+            _pausedTick.Value = 0;
         }
 
         /// <summary>Rôles de la partie, pour le panel F5 de l'hôte (jamais envoyé aux clients).</summary>
