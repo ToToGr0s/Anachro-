@@ -136,7 +136,7 @@ namespace Anachronism.Network
         {
             if (!LobbyCode.TryDecode(code, out ulong lobbyId))
             {
-                Failed?.Invoke("Code invalide : 7 caractères, lettres et chiffres (pas de O, 0, I ni L).");
+                Failed?.Invoke("Code invalide : 7 caractères, lettres et chiffres (O et 0 n'existent pas).");
                 return false;
             }
 

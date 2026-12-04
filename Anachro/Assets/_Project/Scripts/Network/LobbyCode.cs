@@ -34,7 +34,7 @@ namespace Anachronism.Network
             return true;
         }
 
-        /// <summary>Tolère minuscules, espaces, tirets (anciens codes recopiés) et les confusions I/1, L/1.</summary>
+        /// <summary>Tolère minuscules, espaces, tirets et les confusions I/1, L/1.</summary>
         public static bool TryDecode(string code, out ulong lobbyId)
         {
             lobbyId = 0;
