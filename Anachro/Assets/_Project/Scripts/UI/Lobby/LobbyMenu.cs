@@ -280,7 +280,7 @@ namespace Anachronism.UI
                 SetVisible(_waitingLabel, !isHost);
                 bool isLocal = _localSession != null && _localSession.IsLocal;
                 SetVisible(_copyButton, !isLocal);
-                _lobbyCode.text = isLocal ? "LOCAL" : LobbyCode.Format(_steamLobby.Code);
+                _lobbyCode.text = isLocal ? "LOCAL" : _steamLobby.Code;
                 SetStatus(string.Empty);
 
                 // L'hôte règle la partie ; les autres voient un résumé (sans la durée de la chasse, cachée).

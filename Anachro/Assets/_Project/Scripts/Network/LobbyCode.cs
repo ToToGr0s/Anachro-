@@ -9,8 +9,8 @@ namespace Anachronism.Network
     {
         public const int Length = 7;
 
-        // Base 32 de Crockford : pas de I, L, O, U, pour éviter les confusions à la lecture et à l'oral.
-        private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        // Pas de O, 0, I ni L, qui se confondent à la lecture et à l'oral : il reste pile 32 symboles (5 bits).
+        private const string Alphabet = "123456789ABCDEFGHJKMNPQRSTUVWXYZ";
         private const int BitsPerChar = 5;
         private const ulong LobbyIdHighBits = 0x0186000000000000UL;
         private const ulong HighBitsMask = 0xFFFFFFFF00000000UL;
@@ -34,7 +34,7 @@ namespace Anachronism.Network
             return true;
         }
 
-        /// <summary>Tolère minuscules, espaces, tirets et les confusions O/0, I/1, L/1.</summary>
+        /// <summary>Tolère minuscules, espaces, tirets et les confusions I/1, L/1.</summary>
         public static bool TryDecode(string code, out ulong lobbyId)
         {
             lobbyId = 0;
@@ -50,7 +50,6 @@ namespace Anachronism.Network
 
                 char character = rawCharacter switch
                 {
-                    'O' => '0',
                     'I' => '1',
                     'L' => '1',
                     _ => rawCharacter
@@ -71,9 +70,5 @@ namespace Anachronism.Network
             lobbyId = LobbyIdHighBits | accountId;
             return true;
         }
-
-        /// <summary>Affichage lisible : « K7Q2-M4X ».</summary>
-        public static string Format(string code) =>
-            code.Length == Length ? $"{code.Substring(0, 4)}-{code.Substring(4)}" : code;
     }
 }
