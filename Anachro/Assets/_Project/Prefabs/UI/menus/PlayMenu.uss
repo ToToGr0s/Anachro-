@@ -1,10 +1,89 @@
-/* Éléments ajoutés à PlayMenu.uxml pour l'online (repris du HUD provisoire) : rôle, phase, réticule, compte à rebours,
-   outil sélectionné et outils de l'hôte. Le reste de la maquette garde ses styles inline. */
+/* HUD en jeu et menu pause. Couleurs, panneaux et boutons : AnachroBase.uss. Tout est placé par rapport aux bords
+   de l'écran, pour suivre la résolution et la taille de l'interface. */
+
+.play-hud {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+
+/* Texte posé sur la scène (chrono, phase, résultat de fin) : par défaut gris foncé, illisible sur une scène sombre.
+   Partagé avec GameEndMenu.uxml. */
+.hud-text {
+    color: rgb(255, 255, 255);
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.play-deregulation {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    width: 640px;
+    margin: 0;
+    translate: -50% 0;
+}
+
+.play-deregulation .unity-progress-bar__background,
+.play-tool__bar .unity-progress-bar__background {
+    background-color: var(--color-track);
+    border-width: 1px;
+    border-color: var(--color-border);
+    border-radius: 8px;
+}
+
+.play-deregulation .unity-progress-bar__background {
+    height: 32px;
+}
+
+.play-deregulation .unity-progress-bar__progress {
+    background-color: var(--color-alert);
+    border-radius: 7px;
+}
+
+.play-deregulation .unity-progress-bar__title,
+.play-tool__bar .unity-progress-bar__title {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--color-text);
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.play-timer {
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    font-size: 36px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.play-phase {
+    position: absolute;
+    top: 108px;
+    left: 0;
+    right: 0;
+    -unity-text-align: middle-center;
+    font-size: 20px;
+}
+
+.play-countdown {
+    position: absolute;
+    top: 144px;
+    left: 50%;
+    translate: -50% 0;
+    font-size: 36px;
+    -unity-font-style: bold;
+    color: var(--color-alert);
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
 
 .play-role {
     position: absolute;
     top: 20px;
-    right: 20px;
+    right: 24px;
     font-size: 24px;
     -unity-font-style: bold;
 }
@@ -17,35 +96,53 @@
     color: rgb(233, 188, 69);
 }
 
-.play-phase {
+/* Outils du fugitif : trois cartes en bas au centre. */
+.play-tools {
     position: absolute;
-    top: 64px;
+    bottom: 32px;
     left: 0;
     right: 0;
-    -unity-text-align: middle-center;
-    font-size: 20px;
+    flex-direction: row;
+    justify-content: center;
 }
 
-/* Texte posé sur la scène (chrono, phase, résultat de fin) : par défaut gris foncé, illisible sur une scène sombre.
-   Partagé avec GameEndMenu.uxml. */
-.hud-text {
-    color: rgb(255, 255, 255);
-    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-}
-
-/* Remplissage de la jauge de dérèglement : par défaut presque de la même couleur que le fond. */
-#deregulationBar .unity-progress-bar__progress {
-    background-color: rgb(229, 84, 84);
-}
-
-.play-countdown {
-    position: absolute;
-    top: 116px;
-    left: 50%;
-    translate: -50% 0;
-    font-size: 36px;
+.play-tool {
+    width: 200px;
+    height: 104px;
+    margin: 0 10px;
+    padding: 14px 16px;
+    flex-direction: column-reverse;
+    font-size: 22px;
     -unity-font-style: bold;
-    color: rgb(240, 120, 120);
+    -unity-text-align: upper-center;
+    color: var(--color-text);
+    background-color: var(--color-panel);
+    border-width: 2px;
+    border-color: var(--color-border);
+    border-radius: 12px;
+}
+
+.play-tool:hover {
+    background-color: var(--color-panel);
+}
+
+.play-tool__bar {
+    margin: 0;
+}
+
+.play-tool__bar .unity-progress-bar__background {
+    height: 26px;
+}
+
+.play-tool__bar .unity-progress-bar__progress {
+    background-color: var(--color-accent);
+    border-radius: 7px;
+}
+
+/* Taille d'objet choisie par le fugitif (touches 1/2/3 ou molette). */
+.tool--selected {
+    border-color: var(--color-accent);
+    border-width: 3px;
 }
 
 /* Réticule en + au centre de l'écran, pour les deux rôles. Fixe : il ne réagit jamais à ce qu'on vise. */
@@ -90,11 +187,5 @@
 
 .reticle--period .play-reticle__line,
 .reticle--innocent .play-reticle__line {
-    background-color: rgb(229, 84, 84);
-}
-
-/* Taille d'objet choisie par le fugitif (touches 1/2/3 ou molette). */
-.tool--selected {
-    border-color: rgb(233, 188, 69);
-    border-width: 3px;
+    background-color: var(--color-alert);
 }

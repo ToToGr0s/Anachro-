@@ -6,12 +6,12 @@ using UnityEngine.InputSystem;
 namespace Anachronism.Gameplay
 {
     // Orientation first person: la souris tourne le corps (axe Y) et incline la camera (axe X).
-    // TODO (Celian) : passer par une action "Look" (manette: joystick droit, GDD 2.1) au lieu de Mouse.current.
     [RequireComponent(typeof(Camera))]
     public class MouseLook : MonoBehaviour
     {
         [SerializeField] private PlayerControllerSettings _settings;
         [SerializeField] private Transform _playerBody; // parent: rotation horizontale
+        [SerializeField] private InputActionReference _look;
 
         private Camera _camera;
         private CharacterMovement _movement;
@@ -101,7 +101,9 @@ namespace Anachronism.Gameplay
 
             if (Cursor.lockState != CursorLockMode.Locked) return;
 
-            Vector2 delta = Mouse.current.delta.ReadValue() * _settings.LookSensitivity;
+            Vector2 delta = _look.action.ReadValue<Vector2>() * (_settings.LookSensitivity * PreferencesService.Sensitivity);
+            if (PreferencesService.IsInvertY)
+                delta.y = -delta.y;
 
             // Haut/bas: camera seulement, limitee (GDD 2.2: -70 a +70)
             _pitch = Mathf.Clamp(_pitch - delta.y, -_settings.MaxPitch, _settings.MaxPitch);

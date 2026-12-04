@@ -41,7 +41,7 @@ AudioSource:
   m_GameObject: {fileID: 454643568122817537}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 8164952746848620292, guid: af7a62dec8da6ab4799d85e842f100aa, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -333,6 +333,7 @@ MonoBehaviour:
   _addedNetworkObject: {fileID: 765951197041507023}
   _networkObjectCache: {fileID: 0}
   _audioSource: {fileID: 5661425219387720074}
+  _pushToTalk: {fileID: 2991138193035067748, guid: 3dd00c58eefbb1243a9ff883780518de, type: 3}
 --- !u!114 &4736736144225096798
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -548,6 +549,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.MouseLook
   _settings: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
   _playerBody: {fileID: 1777146722808752011}
+  _look: {fileID: 6940538419726410420, guid: 3dd00c58eefbb1243a9ff883780518de, type: 3}
 --- !u!82 &3713820532913169406
 AudioSource:
   m_ObjectHideFlags: 0
@@ -557,7 +559,7 @@ AudioSource:
   m_GameObject: {fileID: 2065460743806169693}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 5774541366529213921, guid: af7a62dec8da6ab4799d85e842f100aa, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0

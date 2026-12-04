@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 
 namespace Anachronism.Gameplay
 {
@@ -47,16 +46,13 @@ namespace Anachronism.Gameplay
             if (!context.started || _placer == null)
                 return;
 
-            // Une seule action, trois touches : on regarde laquelle a declenche.
+            // Une seule action, trois touches : l'ordre des bindings donne la taille, la touche elle-meme est reassignable.
             // TODO (Celian) : manette (epaulettes) quand le GDD le precisera.
-            if (!(context.control is KeyControl key))
-                return;
-
-            switch (key.keyCode)
+            switch (context.action.GetBindingIndexForControl(context.control))
             {
-                case Key.Digit1: _placer.SelectSize(AnachronismSize.Small); break;
-                case Key.Digit2: _placer.SelectSize(AnachronismSize.Medium); break;
-                case Key.Digit3: _placer.SelectSize(AnachronismSize.Large); break;
+                case 0: _placer.SelectSize(AnachronismSize.Small); break;
+                case 1: _placer.SelectSize(AnachronismSize.Medium); break;
+                case 2: _placer.SelectSize(AnachronismSize.Large); break;
             }
         }
 

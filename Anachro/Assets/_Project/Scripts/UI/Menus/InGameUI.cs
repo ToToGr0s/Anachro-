@@ -1,4 +1,5 @@
 using Anachronism.Core;
+using Anachronism.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Button = UnityEngine.UIElements.Button;
@@ -10,6 +11,8 @@ namespace Anachronism
     public class InGameUI : Menus_base_functions
     {
         private string deregulationStaticText = "Dérèglement : ";
+        // Mis de côté (non utilisés) : les noms des outils (Petit, Moyen, Grand) sont maintenant le texte des boutons
+        // dans PlayMenu.uxml. Gardés pour l'instant.
         private string bigDregulationStaticText = "grand";
         private string mediumDregulationStaticText = "moyen";
         private string smallDregulationStaticText = "petit";
@@ -24,6 +27,9 @@ namespace Anachronism
         public bool IsPaused => pauseGroup.style.display == DisplayStyle.Flex
                                 || popUpGroup.style.display == DisplayStyle.Flex
                                 || Settings.style.display == DisplayStyle.Flex;
+
+        // Saisie d'une touche dans les options : Échap l'annule, il ne doit pas aussi reculer d'un menu.
+        public bool IsCapturingKeys => _optionsMenu.IsCapturingKeys;
         
         //in game
         private VisualElement inGameUIGroup;
@@ -52,9 +58,12 @@ namespace Anachronism
         
         //settings
         private VisualElement Settings;
+        // Mis de côté (plus branchés) : le volume et le plein écran sont gérés par OptionsMenu
+        // (AudioSettingsBinder, GraphicsSettingsBinder) et PreferencesService. Gardés pour l'instant.
         private Slider masterVolumeSlider;
         private Toggle fullScreenToggle;
         private Button closeButton;
+        private OptionsMenu _optionsMenu;
         
         private void OnEnable()
         {
@@ -89,9 +98,8 @@ namespace Anachronism
 
             //settings
             Settings = root.Q<VisualElement>("settingsGroup");
-            masterVolumeSlider = root.Q<Slider>("masterVolumeSlider");
-            fullScreenToggle = root.Q<Toggle>("fullScreenToggle");
             closeButton = root.Q<Button>("closeButton");
+            _optionsMenu = new OptionsMenu(Settings);
             
             OpenMenu(inGameUIGroup);
             SetFugitive(isFugitive);
@@ -115,8 +123,6 @@ namespace Anachronism
             quitQuitButton.RegisterCallback<ClickEvent>(OnQuitQuit);
             
             //settings
-            masterVolumeSlider.RegisterCallback<ChangeEvent<float>>(OnMasterVolumeChanged);
-            fullScreenToggle.RegisterCallback<ChangeEvent<bool>>(OnFullScreenToggleChanged);
             closeButton.RegisterCallback<ClickEvent>(OnClose);
         }
 
@@ -137,9 +143,8 @@ namespace Anachronism
             quitQuitButton.UnregisterCallback<ClickEvent>(OnQuitQuit);
             
             //settings
-            masterVolumeSlider.UnregisterCallback<ChangeEvent<float>>(OnMasterVolumeChanged);
-            fullScreenToggle.UnregisterCallback<ChangeEvent<bool>>(OnFullScreenToggleChanged);
             closeButton.UnregisterCallback<ClickEvent>(OnClose);
+            _optionsMenu.Dispose();
 
         }
         
@@ -172,6 +177,7 @@ namespace Anachronism
         {
             if (isPopUpOpen == false)
             {
+                _optionsMenu.Refresh();
                 OpenMenu(Settings);
                 CloseMenu(pauseGroup);
             }
@@ -197,6 +203,7 @@ namespace Anachronism
         }
             
         //settings
+        // Mis de côté (plus abonnés) : remplacés par OptionsMenu, qui relie tous les réglages du menu Options.
         private void OnMasterVolumeChanged(ChangeEvent<float> changed)
         {
             ChangeVolume(masterVolumeSlider);
@@ -207,8 +214,11 @@ namespace Anachronism
             FullScreen(fullScreenToggle.value);
         }
 
-        private void OnClose(ClickEvent clicked)
+        private void OnClose(ClickEvent clicked) => CloseSettings();
+
+        private void CloseSettings()
         {
+            _optionsMenu.Save();
             OpenMenu(pauseGroup);
             CloseMenu(Settings);
         }
@@ -269,12 +279,31 @@ namespace Anachronism
         // Échap ferme aussi la pop-up et les options : la pop-up n'avait pas de bouton annuler.
         public void ClosePause()
         {
+            _optionsMenu.Save();
             CloseMenu(pauseGroup);
             CloseMenu(popUpGroup);
             CloseMenu(Settings);
             isPopUpOpen = false;
             OpenMenu(inGameUIGroup);
             GameMenuState.SetOpen(false);
+        }
+
+        // Échap recule d'un cran : options ou pop-up → menu pause → jeu.
+        public void Back()
+        {
+            if (Settings.style.display == DisplayStyle.Flex)
+            {
+                CloseSettings();
+            }
+            else if (isPopUpOpen)
+            {
+                CloseMenu(popUpGroup);
+                isPopUpOpen = false;
+            }
+            else
+            {
+                ClosePause();
+            }
         }
 
         //pop up
@@ -287,8 +316,10 @@ namespace Anachronism
         {
             Application.Quit();
         }
-            
+
         //settings
+        // Mis de côté (plus appelés) : le plein écran passe par PreferencesService.IsFullScreen (sauvegardé dans settings.json),
+        // le volume par PreferencesService et le mixer AM_Main (AudioMixerController). Gardés pour l'instant.
         private void FullScreen(bool fullscreen)
         {
             Screen.fullScreen = fullscreen;
@@ -299,7 +330,7 @@ namespace Anachronism
             float volume = volumeSlider.value;
             //complete function below
             // TODO (Hanaé) : brancher le volume général (le curseur ne fait encore rien).
-            
+
         }
     }
 }

@@ -1,3 +1,4 @@
+using Anachronism.Core;
 using Anachronism.Network;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -48,8 +49,8 @@ namespace Anachronism.UI
             // L'hôte n'est jamais ralenti : ses PNJ et ses ticks saccaderaient chez tous les clients.
             bool isThrottled = !hasFocus && !HostTools.IsHost;
 
-            // targetFrameRate n'est pris en compte que synchro verticale coupée.
-            QualitySettings.vSyncCount = 0;
+            // targetFrameRate n'est pris en compte que synchro verticale coupée : en arrière-plan, le ralenti passe avant la VSync.
+            QualitySettings.vSyncCount = PreferencesService.IsVSync && !isThrottled ? 1 : 0;
             if (isThrottled)
                 Application.targetFrameRate = IsFrameRateCapped ? Mathf.Min(_backgroundFrameRate, _cappedFrameRate) : _backgroundFrameRate;
             else

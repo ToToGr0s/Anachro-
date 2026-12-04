@@ -9,5 +9,5 @@
             <ui:Button text="quitter" name="quitButton" style="height: 64px;"/>
         </ui:GroupBox>
     </ui:VisualElement>
-    <ui:Instance template="SettingsMenu" name="SettingsMenuGroup" style="position: absolute; height: 1076px; width: 1913px;"/>
+    <ui:Instance template="SettingsMenu" name="SettingsMenuGroup" style="position: absolute; top: 0; right: 0; bottom: 0; left: 0;"/>
 </ui:UXML>

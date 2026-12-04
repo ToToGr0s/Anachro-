@@ -4,6 +4,7 @@ using FishNet.Managing;
 using System.Collections.Generic;
 using FishNet.Transporting;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using UnityEngine.SceneManagement;
 using UnitySceneManager = UnityEngine.SceneManagement.SceneManager;
@@ -11,7 +12,7 @@ using UnitySceneManager = UnityEngine.SceneManagement.SceneManager;
 namespace Anachronism.UI
 {
     /// <summary>
-    /// Lobby : créer une partie, rejoindre avec un code, lancer, revenir au menu principal d'Hanaé.
+    /// Lobby : créer une partie, rejoindre avec un code, lancer, quitter le jeu.
     /// Caché sur l'écran titre et le menu principal d'Hanaé, pendant la partie (son écran de jeu) et à la fin (son écran de fin).
     /// Passe par SteamLobby et MatchManager, ne modifie jamais l'état réseau lui-même (règle de code 5).
     /// </summary>
@@ -29,8 +30,6 @@ namespace Anachronism.UI
 
         // « commencer » du menu principal d'Hanaé charge cette scène : l'accueil du lobby n'apparaît que là.
         [SerializeField] private string _homeSceneName = "Lobby";
-        // « Retour » ramène au menu principal d'Hanaé.
-        [SerializeField] private string _backSceneName = "MainMenu";
 
         private UIDocument _document;
         private NetworkManager _networkManager;
@@ -49,6 +48,10 @@ namespace Anachronism.UI
         private Button _leaveButton;
         private Button _cancelButton;
         private Button _quitButton;
+        private Button _optionsButton;
+        private VisualElement _settingsMenu;
+        private Button _settingsCloseButton;
+        private OptionsMenu _optionsMenu;
         private Button _localHostButton;
         private Button _localJoinButton;
         private Button _soloRoleButton;
@@ -133,6 +136,10 @@ namespace Anachronism.UI
             _leaveButton = root.Q<Button>("leave-button");
             _cancelButton = root.Q<Button>("cancel-button");
             _quitButton = root.Q<Button>("quit-button");
+            _optionsButton = root.Q<Button>("options-button");
+            _settingsMenu = root.Q<VisualElement>("settings-menu");
+            _settingsCloseButton = _settingsMenu.Q<Button>("closeButton");
+            _optionsMenu = new OptionsMenu(_settingsMenu);
             _localHostButton = root.Q<Button>("local-host-button");
             _localJoinButton = root.Q<Button>("local-join-button");
             _soloRoleButton = root.Q<Button>("solo-role-button");
@@ -141,6 +148,8 @@ namespace Anachronism.UI
             _leaveButton.clicked += OnLeaveClicked;
             _cancelButton.clicked += OnLeaveClicked;
             _quitButton.clicked += OnQuitClicked;
+            _optionsButton.clicked += OnOptionsClicked;
+            _settingsCloseButton.clicked += OnSettingsCloseClicked;
             _localHostButton.clicked += OnLocalHostClicked;
             _localJoinButton.clicked += OnLocalJoinClicked;
             _soloRoleButton.clicked += OnSoloRoleClicked;
@@ -159,6 +168,9 @@ namespace Anachronism.UI
             _leaveButton.clicked -= OnLeaveClicked;
             _cancelButton.clicked -= OnLeaveClicked;
             _quitButton.clicked -= OnQuitClicked;
+            _optionsButton.clicked -= OnOptionsClicked;
+            _settingsCloseButton.clicked -= OnSettingsCloseClicked;
+            _optionsMenu.Dispose();
             _localHostButton.clicked -= OnLocalHostClicked;
             _localJoinButton.clicked -= OnLocalJoinClicked;
             _soloRoleButton.clicked -= OnSoloRoleClicked;
@@ -182,12 +194,9 @@ namespace Anachronism.UI
 
         private void Start()
         {
-            // Un nom de scène renommé casserait « commencer » ou « Retour » sans erreur visible.
-            foreach (string sceneName in new[] { _homeSceneName, _backSceneName })
-            {
-                if (!Application.CanStreamedLevelBeLoaded(sceneName))
-                    Debug.LogError($"[LobbyMenu] Scène « {sceneName} » absente des Build Settings.", this);
-            }
+            // Un nom de scène renommé casserait « commencer » sans erreur visible.
+            if (!Application.CanStreamedLevelBeLoaded(_homeSceneName))
+                Debug.LogError($"[LobbyMenu] Scène « {_homeSceneName} » absente des Build Settings.", this);
 
             UnitySceneManager.activeSceneChanged += OnActiveSceneChanged;
             OnActiveSceneChanged(default, UnitySceneManager.GetActiveScene());
@@ -244,6 +253,12 @@ namespace Anachronism.UI
                 RefreshHome();
             else if (screen == MenuScreen.Lobby)
                 RefreshLobby();
+
+            // Échap dans les options : retour à l'écran d'avant, sauf s'il annule la saisie d'une touche.
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && _settingsMenu.style.display == DisplayStyle.Flex
+                && !_optionsMenu.IsCapturingKeys)
+                OnSettingsCloseClicked();
         }
 
         private MenuScreen GetScreen()
@@ -270,6 +285,7 @@ namespace Anachronism.UI
             SetVisible(_homePanel, screen == MenuScreen.Home);
             SetVisible(_connectingPanel, screen == MenuScreen.Connecting);
             SetVisible(_lobbyPanel, screen == MenuScreen.Lobby);
+            SetVisible(_settingsMenu, false);
             // Le message (ex. « Déconnecté de la partie. ») attend le retour au lobby, pas par-dessus les écrans d'Hanaé.
             SetVisible(_statusLabel, screen != MenuScreen.Hidden);
 
@@ -447,7 +463,21 @@ namespace Anachronism.UI
 
         private void OnLeaveClicked() => _steamLobby.LeaveGame();
 
-        private void OnQuitClicked() => UnitySceneManager.LoadScene(_backSceneName);
+        private void OnQuitClicked() => Application.Quit();
+
+        private void OnOptionsClicked()
+        {
+            _optionsMenu.Refresh();
+            SetVisible(_homePanel, false);
+            SetVisible(_settingsMenu, true);
+        }
+
+        private void OnSettingsCloseClicked()
+        {
+            _optionsMenu.Save();
+            SetVisible(_settingsMenu, false);
+            SetVisible(_homePanel, _currentScreen == MenuScreen.Home);
+        }
 
         private void OnActiveSceneChanged(Scene previous, Scene next) => _isHomeScene = next.name == _homeSceneName;
 

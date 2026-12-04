@@ -1,0 +1,202 @@
+@import url("../AnachroBase.uss");
+
+.settings-menu {
+    flex-grow: 1;
+    padding: 64px 160px;
+    background-color: rgba(18, 20, 26, 0.97);
+}
+
+.settings-menu__title {
+    font-size: 48px;
+    -unity-font-style: bold;
+    letter-spacing: 4px;
+    color: var(--color-accent);
+    margin-bottom: 24px;
+}
+
+.settings-menu__tabs {
+    flex-grow: 1;
+}
+
+.settings-menu .unity-tab__header {
+    padding: 12px 28px;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.settings-menu .unity-tab__header-label {
+    font-size: 24px;
+    color: var(--color-text-muted);
+}
+
+.settings-menu .unity-tab__header:hover .unity-tab__header-label {
+    color: var(--color-text);
+}
+
+.settings-menu .unity-tab__header:checked .unity-tab__header-label {
+    color: var(--color-text);
+    -unity-font-style: bold;
+}
+
+.settings-menu .unity-tab__header:checked > .unity-tab__header-underline {
+    height: 3px;
+    background-color: var(--color-accent);
+}
+
+.settings-menu .unity-tab-view__content-container {
+    padding-top: 32px;
+    border-top-width: 1px;
+    border-color: var(--color-border);
+}
+
+.settings-menu__field {
+    margin: 10px 0;
+}
+
+.settings-menu__field > .unity-label {
+    min-width: 360px;
+    font-size: 22px;
+    color: var(--color-text);
+}
+
+.settings-menu .unity-base-slider__tracker {
+    background-color: var(--color-surface);
+    border-width: 0;
+}
+
+.settings-menu .unity-base-slider__dragger {
+    background-color: var(--color-accent);
+    border-width: 0;
+}
+
+.settings-menu .unity-base-popup-field__input {
+    min-height: 40px;
+    padding: 0 12px;
+    background-color: var(--color-track);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+}
+
+.settings-menu .unity-base-popup-field__text {
+    font-size: 20px;
+    color: var(--color-text);
+}
+
+.settings-menu .unity-base-popup-field__arrow {
+    -unity-background-image-tint-color: var(--color-text);
+}
+
+.settings-menu .unity-toggle__checkmark {
+    width: 28px;
+    height: 28px;
+    background-color: var(--color-track);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    -unity-background-image-tint-color: var(--color-accent);
+}
+
+.settings-menu__caption {
+    font-size: 18px;
+    color: var(--color-text-muted);
+    margin-top: 24px;
+    margin-bottom: 8px;
+}
+
+.settings-menu__bindings {
+    flex-grow: 1;
+    min-height: 200px;
+    background-color: var(--color-track);
+    border-radius: 10px;
+}
+
+.settings-menu__binding {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 16px;
+}
+
+.settings-menu__binding > .unity-label {
+    font-size: 22px;
+    color: var(--color-text);
+}
+
+.settings-menu__binding-key {
+    min-width: 240px;
+    height: 40px;
+    font-size: 20px;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+}
+
+.settings-menu__binding-key:hover {
+    background-color: var(--color-surface-hover);
+}
+
+.settings-menu__binding-key--listening {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.settings-menu__reset {
+    align-self: flex-end;
+    margin-top: 12px;
+}
+
+.settings-menu__footer {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: 24px;
+}
+
+.settings-menu__saved {
+    margin-right: 24px;
+    font-size: 20px;
+    color: var(--color-accent);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.3s;
+}
+
+.settings-menu__saved--visible {
+    opacity: 1;
+}
+
+.settings-menu__button {
+    height: 56px;
+    padding: 0 48px;
+    font-size: 22px;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-width: 0;
+    border-radius: 10px;
+}
+
+.settings-menu__button:hover {
+    background-color: var(--color-surface-hover);
+}
+
+.settings-menu__tooltip {
+    position: absolute;
+    max-width: 560px;
+    padding: 10px 14px;
+    font-size: 18px;
+    white-space: normal;
+    color: var(--color-text);
+    background-color: var(--color-track);
+    border-width: 1px;
+    border-color: rgba(240, 138, 75, 0.6);
+    border-radius: 8px;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.15s;
+}
+
+.settings-menu__tooltip--visible {
+    opacity: 1;
+}

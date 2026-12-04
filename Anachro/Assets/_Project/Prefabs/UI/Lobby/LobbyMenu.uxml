@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Template name="SettingsMenu" src="project://database/Assets/_Project/Prefabs/UI/menus/SettingsMenu.uxml?fileID=9197481963319205126&amp;guid=4a29e62c0f2175f46ba53e25ac010e93&amp;type=3#SettingsMenu" />
     <Style src="LobbyMenu.uss" />
     <ui:VisualElement name="root" class="root" picking-mode="Ignore">
 
@@ -18,7 +19,10 @@
                 <ui:Button name="local-join-button" text="Rejoindre en local" class="button" />
             </ui:VisualElement>
             <ui:Label name="steam-warning" text="Steam n'est pas lancé : ferme le jeu, ouvre Steam, puis relance." class="warning" />
-            <ui:Button name="quit-button" text="Retour" class="button button--ghost" />
+            <ui:VisualElement name="home-footer" class="footer">
+                <ui:Button name="quit-button" text="Quitter" class="button button--danger" />
+                <ui:Button name="options-button" text="Options" class="button" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="connecting-panel" class="panel">
@@ -51,6 +55,8 @@
             <ui:Label name="waiting-label" text="En attente de l'hôte…" class="info" />
             <ui:Button name="leave-button" text="Quitter la partie" class="button button--ghost" />
         </ui:VisualElement>
+
+        <ui:Instance template="SettingsMenu" name="settings-menu" class="settings-overlay" />
 
         <ui:Label name="status-label" class="status" picking-mode="Ignore" />
     </ui:VisualElement>
