@@ -1,38 +1,79 @@
 using System;
-using UnityEngine;
+using Anachronism.Core;
 using UnityEngine.UIElements;
 
 namespace Anachronism.UI
 {
     /// <summary>
-    /// Branche le menu Options partagé (SettingsMenu.uxml) sur les réglages, un binder par onglet.
-    /// Créé par chaque écran qui affiche ce menu, dans son OnEnable, et libéré dans son OnDisable.
+    /// Branche le menu Options partagé (SettingsMenu.uxml) sur les réglages, un binder par onglet, et sauvegarde
+    /// settings.json peu après chaque changement. Créé par chaque écran qui affiche ce menu, dans son OnEnable,
+    /// et libéré dans son OnDisable.
     /// </summary>
     public sealed class SettingsMenuController : IDisposable
     {
-        private readonly GraphicsSettingsBinder _graphics;
-        private readonly VoiceSettingsBinder _voice;
+        // Un curseur glissé change la valeur à chaque image : on n'écrit qu'une fois le geste terminé.
+        private const long SaveDelayMs = 300;
+        private const long SavedLabelDurationMs = 1500;
+        private const string SavedLabelVisibleClass = "settings-menu__saved--visible";
+
+        private readonly ISettingsBinder[] _binders;
+        private readonly Label _savedLabel;
+        private readonly IVisualElementScheduledItem _pendingSave;
+        private readonly IVisualElementScheduledItem _hideSavedLabel;
+        private bool _hasPendingSave;
 
         public SettingsMenuController(VisualElement menu)
         {
-            _graphics = new GraphicsSettingsBinder(menu);
-            _voice = new VoiceSettingsBinder(menu);
+            _binders = new ISettingsBinder[]
+            {
+                new AudioSettingsBinder(menu),
+                new VoiceSettingsBinder(menu),
+                new GraphicsSettingsBinder(menu),
+                new ControlsSettingsBinder(menu),
+                new AccessibilitySettingsBinder(menu)
+            };
+            _savedLabel = menu.Q<Label>("savedLabel");
+
+            _pendingSave = menu.schedule.Execute(Save);
+            _pendingSave.Pause();
+            _hideSavedLabel = menu.schedule.Execute(() => _savedLabel.RemoveFromClassList(SavedLabelVisibleClass));
+            _hideSavedLabel.Pause();
+
+            GameSettings.Changed += OnSettingsChanged;
         }
 
         // Relu à chaque ouverture : F11 ou un micro branché entre-temps changent ce qu'il faut afficher.
         public void Refresh()
         {
-            _graphics.Refresh();
-            _voice.Refresh();
+            foreach (ISettingsBinder binder in _binders)
+                binder.Refresh();
         }
 
-        // Unity n'écrit les PlayerPrefs qu'à la fermeture normale du jeu : un plantage perdrait les réglages.
-        public void Save() => PlayerPrefs.Save();
+        /// <summary>Écrit tout de suite un changement encore en attente (menu fermé avant le délai).</summary>
+        public void Save()
+        {
+            if (!_hasPendingSave)
+                return;
+            _hasPendingSave = false;
+            _pendingSave.Pause();
+            GameSettings.Save();
+
+            _savedLabel.AddToClassList(SavedLabelVisibleClass);
+            _hideSavedLabel.ExecuteLater(SavedLabelDurationMs);
+        }
 
         public void Dispose()
         {
-            _graphics.Dispose();
-            _voice.Dispose();
+            Save();
+            GameSettings.Changed -= OnSettingsChanged;
+            foreach (ISettingsBinder binder in _binders)
+                binder.Dispose();
+        }
+
+        private void OnSettingsChanged()
+        {
+            _hasPendingSave = true;
+            _pendingSave.ExecuteLater(SaveDelayMs);
         }
     }
 }

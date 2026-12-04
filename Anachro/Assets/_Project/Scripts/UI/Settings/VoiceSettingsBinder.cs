@@ -1,12 +1,11 @@
-using System;
 using System.Collections.Generic;
-using Anachronism.Network;
+using Anachronism.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Anachronism.UI
 {
-    public sealed class VoiceSettingsBinder : IDisposable
+    public sealed class VoiceSettingsBinder : ISettingsBinder
     {
         private const string DefaultMicrophoneLabel = "Par défaut";
         private const int PushToTalkIndex = 0;
@@ -32,10 +31,10 @@ namespace Anachronism.UI
             _microphones.AddRange(Microphone.devices);
             _microphoneDropdown.choices = _microphones;
 
-            string device = ProximityVoice.MicDevice;
+            string device = GameSettings.MicrophoneDevice;
             _microphoneDropdown.SetValueWithoutNotify(_microphones.IndexOf(device) > 0 ? device : DefaultMicrophoneLabel);
             _voiceModeDropdown.SetValueWithoutNotify(
-                _voiceModeDropdown.choices[ProximityVoice.IsPushToTalk ? PushToTalkIndex : AlwaysOnIndex]);
+                _voiceModeDropdown.choices[GameSettings.IsPushToTalk ? PushToTalkIndex : AlwaysOnIndex]);
         }
 
         public void Dispose()
@@ -46,9 +45,9 @@ namespace Anachronism.UI
 
         // Chaîne vide = micro par défaut du système pour ProximityVoice.
         private void OnMicrophoneChanged(ChangeEvent<string> changed) =>
-            ProximityVoice.MicDevice = _microphones.IndexOf(changed.newValue) > 0 ? changed.newValue : string.Empty;
+            GameSettings.MicrophoneDevice = _microphones.IndexOf(changed.newValue) > 0 ? changed.newValue : string.Empty;
 
         private void OnVoiceModeChanged(ChangeEvent<string> changed) =>
-            ProximityVoice.IsPushToTalk = _voiceModeDropdown.index == PushToTalkIndex;
+            GameSettings.IsPushToTalk = _voiceModeDropdown.index == PushToTalkIndex;
     }
 }

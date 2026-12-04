@@ -111,7 +111,21 @@
 .settings-menu__footer {
     flex-direction: row;
     justify-content: flex-end;
+    align-items: center;
     margin-top: 24px;
+}
+
+.settings-menu__saved {
+    margin-right: 24px;
+    font-size: 20px;
+    color: rgb(240, 138, 75);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.3s;
+}
+
+.settings-menu__saved--visible {
+    opacity: 1;
 }
 
 .settings-menu__button {

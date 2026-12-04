@@ -101,7 +101,9 @@ namespace Anachronism.Gameplay
 
             if (Cursor.lockState != CursorLockMode.Locked) return;
 
-            Vector2 delta = Mouse.current.delta.ReadValue() * _settings.LookSensitivity;
+            Vector2 delta = Mouse.current.delta.ReadValue() * (_settings.LookSensitivity * GameSettings.MouseSensitivity);
+            if (GameSettings.IsInvertY)
+                delta.y = -delta.y;
 
             // Haut/bas: camera seulement, limitee (GDD 2.2: -70 a +70)
             _pitch = Mathf.Clamp(_pitch - delta.y, -_settings.MaxPitch, _settings.MaxPitch);

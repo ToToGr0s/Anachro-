@@ -29,6 +29,7 @@
             </ui:Tab>
         </ui:TabView>
         <ui:VisualElement class="settings-menu__footer">
+            <ui:Label text="✓ Enregistré" name="savedLabel" class="settings-menu__saved"/>
             <ui:Button text="Retour" name="closeButton" class="settings-menu__button"/>
         </ui:VisualElement>
     </ui:VisualElement>

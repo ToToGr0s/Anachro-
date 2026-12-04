@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Anachronism.Core;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Transporting;
@@ -11,13 +12,10 @@ namespace Anachronism.Network
     /// <summary>
     /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), envoyée à l'hôte en
     /// PCM 16 bits 16 kHz, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
-    /// Aucun indicateur de parole (règle réseau 9). Réglages (MicDevice, OutputVolume, IsPushToTalk) exposés pour l'UI.
+    /// Aucun indicateur de parole (règle réseau 9). Micro et mode (appuyer pour parler) lus dans GameSettings (menu Options).
     /// </summary>
     public sealed class ProximityVoice : NetworkBehaviour
     {
-        private const string PushToTalkPrefKey = "Anachro.Voice.PushToTalk";
-        private const string MicDevicePrefKey = "Anachro.Voice.MicDevice";
-        private const string VolumePrefKey = "Anachro.Voice.Volume";
         // Bornes de la RPC (toute RPC client → serveur est hostile) : taille d'un paquet et cadence.
         private const int MaxPacketBytes = 8192;
         private const int MaxUnreliableBytes = 1000;
@@ -53,25 +51,6 @@ namespace Anachronism.Network
         private float[] _ring;
         private int _ringRead;
         private int _ringCount;
-
-        /// <summary>Préférence du joueur (menu options d'Olivier, O10) : vrai = parler en maintenant V, faux = activation vocale.</summary>
-        public static bool IsPushToTalk
-        {
-            get => PlayerPrefs.GetInt(PushToTalkPrefKey, 1) == 1;
-            set => PlayerPrefs.SetInt(PushToTalkPrefKey, value ? 1 : 0);
-        }
-
-        public static string MicDevice
-        {
-            get => PlayerPrefs.GetString(MicDevicePrefKey, "");
-            set => PlayerPrefs.SetString(MicDevicePrefKey, value ?? "");
-        }
-
-        public static float OutputVolume
-        {
-            get => PlayerPrefs.GetFloat(VolumePrefKey, 1f);
-            set => PlayerPrefs.SetFloat(VolumePrefKey, Mathf.Clamp01(value));
-        }
 
         public override void OnStartServer()
         {
@@ -114,7 +93,7 @@ namespace Anachronism.Network
             if (devices.Length == 0)
                 return;
 
-            string wanted = MicDevice;
+            string wanted = GameSettings.MicrophoneDevice;
             _micDeviceOnStart = wanted;
             string device = null;
 
@@ -161,7 +140,7 @@ namespace Anachronism.Network
                 StopCapture();
 
             // Redémarrer si le joueur a changé de micro dans les réglages.
-            if (_micClip != null && MicDevice != _micDeviceOnStart)
+            if (_micClip != null && GameSettings.MicrophoneDevice != _micDeviceOnStart)
             {
                 StopCapture();
                 if (shouldCapture)
@@ -172,7 +151,7 @@ namespace Anachronism.Network
                 return;
 
             Keyboard keyboard = Keyboard.current;
-            bool wantsToTalk = !IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
+            bool wantsToTalk = !GameSettings.IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
             if (!wantsToTalk)
                 return;
 
@@ -192,7 +171,7 @@ namespace Anachronism.Network
             _micClip.GetData(_clipBuffer, 0);
 
             // En activation vocale, ignorer le silence.
-            if (!IsPushToTalk)
+            if (!GameSettings.IsPushToTalk)
             {
                 float peak = 0f;
                 for (int i = 0; i < samplesToRead; i++)
@@ -312,7 +291,6 @@ namespace Anachronism.Network
 
             MatchManager match = MatchManager.Instance;
             _audioSource.maxDistance = match != null ? match.VoiceRange : MatchPresetTable.DefaultVoiceRange;
-            _audioSource.volume = OutputVolume;
             _audioSource.clip = AudioClip.Create("Voix", CaptureRate, 1, CaptureRate, true, OnAudioRead);
             _audioSource.loop = true;
             _audioSource.Play();
