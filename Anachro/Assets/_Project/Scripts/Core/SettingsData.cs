@@ -5,9 +5,11 @@ namespace Anachronism.Core
 {
     /// <summary>Réglages du joueur tels qu'écrits dans settings.json. Les valeurs initiales sont celles du premier lancement.</summary>
     [Serializable]
-    public sealed class SettingsData
+    public sealed class SettingsData : ISerializationCallbackReceiver
     {
         public const int CurrentVersion = 1;
+        public const float MinSensitivity = 0.1f;
+        public const float MaxSensitivity = 5f;
         // Au-delà de 125 %, les écrans pensés en 16:9 débordent.
         public const float MinTextScale = 0.8f;
         public const float MaxTextScale = 1.25f;
@@ -104,7 +106,7 @@ namespace Anachronism.Core
         public float Sensitivity
         {
             get => _mouseSensitivity;
-            set => _mouseSensitivity = Mathf.Max(0f, value);
+            set => _mouseSensitivity = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
         }
 
         public bool IsInvertY
@@ -117,6 +119,20 @@ namespace Anachronism.Core
         {
             get => _interfaceScale;
             set => _interfaceScale = Mathf.Clamp(value, MinTextScale, MaxTextScale);
+        }
+
+        public void OnBeforeSerialize() { }
+
+        // JsonUtility remplit les champs sans passer par les setters : un settings.json modifié à la main serait accepté tel quel.
+        public void OnAfterDeserialize()
+        {
+            MasterVolume = _masterVolume;
+            MusicVolume = _musicVolume;
+            EffectsVolume = _effectsVolume;
+            VoiceVolume = _voiceVolume;
+            MicrophoneGain = _microphoneGain;
+            Sensitivity = _mouseSensitivity;
+            TextScale = _interfaceScale;
         }
     }
 }

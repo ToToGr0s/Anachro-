@@ -26,7 +26,7 @@ namespace Anachronism.Core
                 if (data != null)
                     return data;
             }
-            catch (Exception exception) when (exception is IOException or ArgumentException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 Debug.LogWarning($"[SettingsStore] {path} illisible, réglages par défaut : {exception.Message}");
             }
@@ -46,7 +46,7 @@ namespace Anachronism.Core
             {
                 return File.ReadAllText(path);
             }
-            catch (IOException exception)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 Debug.LogWarning($"[SettingsStore] {path} illisible, touches par défaut : {exception.Message}");
                 return string.Empty;
