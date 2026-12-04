@@ -36,11 +36,11 @@ namespace Anachronism.UI
             _microphones.AddRange(Microphone.devices);
             _microphoneDropdown.choices = _microphones;
 
-            string device = GameSettings.MicrophoneDevice;
+            string device = PreferencesService.MicrophoneDevice;
             _microphoneDropdown.SetValueWithoutNotify(_microphones.IndexOf(device) > 0 ? device : DefaultMicrophoneLabel);
-            _microphoneGainSlider.SetValueWithoutNotify(GameSettings.MicrophoneGain * PercentScale);
+            _microphoneGainSlider.SetValueWithoutNotify(PreferencesService.MicrophoneGain * PercentScale);
             _voiceModeDropdown.SetValueWithoutNotify(
-                _voiceModeDropdown.choices[GameSettings.IsPushToTalk ? PushToTalkIndex : AlwaysOnIndex]);
+                _voiceModeDropdown.choices[PreferencesService.IsPushToTalk ? PushToTalkIndex : AlwaysOnIndex]);
         }
 
         public void Dispose()
@@ -52,12 +52,12 @@ namespace Anachronism.UI
 
         // Chaîne vide = micro par défaut du système pour ProximityVoice.
         private void OnMicrophoneChanged(ChangeEvent<string> changed) =>
-            GameSettings.MicrophoneDevice = _microphones.IndexOf(changed.newValue) > 0 ? changed.newValue : string.Empty;
+            PreferencesService.MicrophoneDevice = _microphones.IndexOf(changed.newValue) > 0 ? changed.newValue : string.Empty;
 
         private void OnMicrophoneGainChanged(ChangeEvent<float> changed) =>
-            GameSettings.MicrophoneGain = changed.newValue / PercentScale;
+            PreferencesService.MicrophoneGain = changed.newValue / PercentScale;
 
         private void OnVoiceModeChanged(ChangeEvent<string> changed) =>
-            GameSettings.IsPushToTalk = _voiceModeDropdown.index == PushToTalkIndex;
+            PreferencesService.IsPushToTalk = _voiceModeDropdown.index == PushToTalkIndex;
     }
 }

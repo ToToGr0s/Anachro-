@@ -9,8 +9,8 @@ namespace Anachronism.Core
     {
         public const int CurrentVersion = 1;
         // Au-delà de 125 %, les écrans pensés en 16:9 débordent.
-        public const float MinInterfaceScale = 0.8f;
-        public const float MaxInterfaceScale = 1.25f;
+        public const float MinTextScale = 0.8f;
+        public const float MaxTextScale = 1.25f;
 
         [SerializeField] private int _version = CurrentVersion;
         [SerializeField] private bool _isFullScreen = true;
@@ -101,7 +101,7 @@ namespace Anachronism.Core
             set => _microphoneGain = Mathf.Clamp(value, 0f, 2f);
         }
 
-        public float MouseSensitivity
+        public float Sensitivity
         {
             get => _mouseSensitivity;
             set => _mouseSensitivity = Mathf.Max(0f, value);
@@ -113,10 +113,10 @@ namespace Anachronism.Core
             set => _isInvertY = value;
         }
 
-        public float InterfaceScale
+        public float TextScale
         {
             get => _interfaceScale;
-            set => _interfaceScale = Mathf.Clamp(value, MinInterfaceScale, MaxInterfaceScale);
+            set => _interfaceScale = Mathf.Clamp(value, MinTextScale, MaxTextScale);
         }
     }
 }

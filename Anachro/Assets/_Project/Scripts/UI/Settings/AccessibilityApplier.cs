@@ -1,13 +1,14 @@
+using Anachronism.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Anachronism.Core
+namespace Anachronism.UI
 {
     /// <summary>
-    /// Applique la taille de l'interface du menu Options (GameSettings) au PanelSettings partagé par toutes les UI.
+    /// Applique la taille de l'interface du menu Options (PreferencesService) au PanelSettings partagé par toutes les UI.
     /// Le PanelSettings est en « Scale With Screen Size » : réduire la résolution de référence agrandit l'interface.
     /// </summary>
-    public sealed class InterfaceScaleSettings : MonoBehaviour
+    public sealed class AccessibilityApplier : MonoBehaviour
     {
         [SerializeField] private PanelSettings _panelSettings;
 
@@ -18,21 +19,22 @@ namespace Anachronism.Core
 
         private void OnEnable()
         {
-            GameSettings.Changed += Apply;
-            Apply();
+            PreferencesService.Changed += OnPreferencesChanged;
+            OnPreferencesChanged();
         }
 
         // L'asset est partagé : dans l'Editor, une modification en Play mode resterait sur l'asset après l'arrêt.
         private void OnDisable()
         {
-            GameSettings.Changed -= Apply;
+            PreferencesService.Changed -= OnPreferencesChanged;
             _panelSettings.referenceResolution = _baseReferenceResolution;
             _appliedScale = 1f;
         }
 
-        private void Apply()
+        private void OnPreferencesChanged() => ApplyTextScale(PreferencesService.TextScale);
+
+        private void ApplyTextScale(float scale)
         {
-            float scale = GameSettings.InterfaceScale;
             if (Mathf.Approximately(scale, _appliedScale))
                 return;
             _appliedScale = scale;

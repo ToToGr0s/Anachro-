@@ -28,10 +28,10 @@ namespace Anachronism.UI
 
         public void Refresh()
         {
-            _masterSlider.SetValueWithoutNotify(GameSettings.MasterVolume * SliderScale);
-            _musicSlider.SetValueWithoutNotify(GameSettings.MusicVolume * SliderScale);
-            _effectsSlider.SetValueWithoutNotify(GameSettings.EffectsVolume * SliderScale);
-            _voiceSlider.SetValueWithoutNotify(GameSettings.VoiceVolume * SliderScale);
+            _masterSlider.SetValueWithoutNotify(PreferencesService.MasterVolume * SliderScale);
+            _musicSlider.SetValueWithoutNotify(PreferencesService.MusicVolume * SliderScale);
+            _effectsSlider.SetValueWithoutNotify(PreferencesService.EffectsVolume * SliderScale);
+            _voiceSlider.SetValueWithoutNotify(PreferencesService.VoiceVolume * SliderScale);
         }
 
         public void Dispose()
@@ -42,12 +42,12 @@ namespace Anachronism.UI
             _voiceSlider.UnregisterValueChangedCallback(OnVoiceChanged);
         }
 
-        private void OnMasterChanged(ChangeEvent<float> changed) => GameSettings.MasterVolume = changed.newValue / SliderScale;
+        private void OnMasterChanged(ChangeEvent<float> changed) => PreferencesService.MasterVolume = changed.newValue / SliderScale;
 
-        private void OnMusicChanged(ChangeEvent<float> changed) => GameSettings.MusicVolume = changed.newValue / SliderScale;
+        private void OnMusicChanged(ChangeEvent<float> changed) => PreferencesService.MusicVolume = changed.newValue / SliderScale;
 
-        private void OnEffectsChanged(ChangeEvent<float> changed) => GameSettings.EffectsVolume = changed.newValue / SliderScale;
+        private void OnEffectsChanged(ChangeEvent<float> changed) => PreferencesService.EffectsVolume = changed.newValue / SliderScale;
 
-        private void OnVoiceChanged(ChangeEvent<float> changed) => GameSettings.VoiceVolume = changed.newValue / SliderScale;
+        private void OnVoiceChanged(ChangeEvent<float> changed) => PreferencesService.VoiceVolume = changed.newValue / SliderScale;
     }
 }

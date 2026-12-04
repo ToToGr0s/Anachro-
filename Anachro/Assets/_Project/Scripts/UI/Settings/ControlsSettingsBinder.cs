@@ -19,8 +19,8 @@ namespace Anachronism.UI
 
         public void Refresh()
         {
-            _sensitivitySlider.SetValueWithoutNotify(GameSettings.MouseSensitivity);
-            _invertYToggle.SetValueWithoutNotify(GameSettings.IsInvertY);
+            _sensitivitySlider.SetValueWithoutNotify(PreferencesService.Sensitivity);
+            _invertYToggle.SetValueWithoutNotify(PreferencesService.IsInvertY);
         }
 
         public void Dispose()
@@ -29,8 +29,8 @@ namespace Anachronism.UI
             _invertYToggle.UnregisterValueChangedCallback(OnInvertYChanged);
         }
 
-        private void OnSensitivityChanged(ChangeEvent<float> changed) => GameSettings.MouseSensitivity = changed.newValue;
+        private void OnSensitivityChanged(ChangeEvent<float> changed) => PreferencesService.Sensitivity = changed.newValue;
 
-        private void OnInvertYChanged(ChangeEvent<bool> changed) => GameSettings.IsInvertY = changed.newValue;
+        private void OnInvertYChanged(ChangeEvent<bool> changed) => PreferencesService.IsInvertY = changed.newValue;
     }
 }

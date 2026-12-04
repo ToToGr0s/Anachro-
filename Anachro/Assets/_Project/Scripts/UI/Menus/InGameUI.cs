@@ -3,12 +3,16 @@ using Anachronism.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Button = UnityEngine.UIElements.Button;
+using Slider = UnityEngine.UIElements.Slider;
+using Toggle = UnityEngine.UIElements.Toggle;
 
 namespace Anachronism
 {
     public class InGameUI : Menus_base_functions
     {
         private string deregulationStaticText = "Dérèglement : ";
+        // Mis de côté (non utilisés) : les noms des outils (Petit, Moyen, Grand) sont maintenant le texte des boutons
+        // dans PlayMenu.uxml. Gardés pour l'instant.
         private string bigDregulationStaticText = "grand";
         private string mediumDregulationStaticText = "moyen";
         private string smallDregulationStaticText = "petit";
@@ -25,7 +29,7 @@ namespace Anachronism
                                 || Settings.style.display == DisplayStyle.Flex;
 
         // Saisie d'une touche dans les options : Échap l'annule, il ne doit pas aussi reculer d'un menu.
-        public bool IsCapturingKeys => _settingsController.IsCapturingKeys;
+        public bool IsCapturingKeys => _optionsMenu.IsCapturingKeys;
         
         //in game
         private VisualElement inGameUIGroup;
@@ -54,8 +58,12 @@ namespace Anachronism
         
         //settings
         private VisualElement Settings;
+        // Mis de côté (plus branchés) : le volume et le plein écran sont gérés par OptionsMenu
+        // (AudioSettingsBinder, GraphicsSettingsBinder) et PreferencesService. Gardés pour l'instant.
+        private Slider masterVolumeSlider;
+        private Toggle fullScreenToggle;
         private Button closeButton;
-        private SettingsMenuController _settingsController;
+        private OptionsMenu _optionsMenu;
         
         private void OnEnable()
         {
@@ -91,7 +99,7 @@ namespace Anachronism
             //settings
             Settings = root.Q<VisualElement>("settingsGroup");
             closeButton = root.Q<Button>("closeButton");
-            _settingsController = new SettingsMenuController(Settings);
+            _optionsMenu = new OptionsMenu(Settings);
             
             OpenMenu(inGameUIGroup);
             SetFugitive(isFugitive);
@@ -136,7 +144,7 @@ namespace Anachronism
             
             //settings
             closeButton.UnregisterCallback<ClickEvent>(OnClose);
-            _settingsController.Dispose();
+            _optionsMenu.Dispose();
 
         }
         
@@ -169,7 +177,7 @@ namespace Anachronism
         {
             if (isPopUpOpen == false)
             {
-                _settingsController.Refresh();
+                _optionsMenu.Refresh();
                 OpenMenu(Settings);
                 CloseMenu(pauseGroup);
             }
@@ -195,11 +203,22 @@ namespace Anachronism
         }
             
         //settings
+        // Mis de côté (plus abonnés) : remplacés par OptionsMenu, qui relie tous les réglages du menu Options.
+        private void OnMasterVolumeChanged(ChangeEvent<float> changed)
+        {
+            ChangeVolume(masterVolumeSlider);
+        }
+
+        private void OnFullScreenToggleChanged(ChangeEvent<bool> changed)
+        {
+            FullScreen(fullScreenToggle.value);
+        }
+
         private void OnClose(ClickEvent clicked) => CloseSettings();
 
         private void CloseSettings()
         {
-            _settingsController.Save();
+            _optionsMenu.Save();
             OpenMenu(pauseGroup);
             CloseMenu(Settings);
         }
@@ -260,7 +279,7 @@ namespace Anachronism
         // Échap ferme aussi la pop-up et les options : la pop-up n'avait pas de bouton annuler.
         public void ClosePause()
         {
-            _settingsController.Save();
+            _optionsMenu.Save();
             CloseMenu(pauseGroup);
             CloseMenu(popUpGroup);
             CloseMenu(Settings);
@@ -296,6 +315,22 @@ namespace Anachronism
         protected void ExitGame()
         {
             Application.Quit();
+        }
+
+        //settings
+        // Mis de côté (plus appelés) : le plein écran passe par PreferencesService.IsFullScreen (sauvegardé dans settings.json),
+        // le volume par PreferencesService et le mixer AM_Main (AudioMixerController). Gardés pour l'instant.
+        private void FullScreen(bool fullscreen)
+        {
+            Screen.fullScreen = fullscreen;
+        }
+
+        private void ChangeVolume(Slider volumeSlider) //might add a parameter for the associated volume producer
+        {
+            float volume = volumeSlider.value;
+            //complete function below
+            // TODO (Hanaé) : brancher le volume général (le curseur ne fait encore rien).
+
         }
     }
 }

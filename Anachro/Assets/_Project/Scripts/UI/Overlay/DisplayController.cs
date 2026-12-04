@@ -50,7 +50,7 @@ namespace Anachronism.UI
             bool isThrottled = !hasFocus && !HostTools.IsHost;
 
             // targetFrameRate n'est pris en compte que synchro verticale coupée : en arrière-plan, le ralenti passe avant la VSync.
-            QualitySettings.vSyncCount = GameSettings.IsVSync && !isThrottled ? 1 : 0;
+            QualitySettings.vSyncCount = PreferencesService.IsVSync && !isThrottled ? 1 : 0;
             if (isThrottled)
                 Application.targetFrameRate = IsFrameRateCapped ? Mathf.Min(_backgroundFrameRate, _cappedFrameRate) : _backgroundFrameRate;
             else

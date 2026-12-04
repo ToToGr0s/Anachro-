@@ -51,7 +51,7 @@ namespace Anachronism.UI
         private Button _optionsButton;
         private VisualElement _settingsMenu;
         private Button _settingsCloseButton;
-        private SettingsMenuController _settingsController;
+        private OptionsMenu _optionsMenu;
         private Button _localHostButton;
         private Button _localJoinButton;
         private Button _soloRoleButton;
@@ -139,7 +139,7 @@ namespace Anachronism.UI
             _optionsButton = root.Q<Button>("options-button");
             _settingsMenu = root.Q<VisualElement>("settings-menu");
             _settingsCloseButton = _settingsMenu.Q<Button>("closeButton");
-            _settingsController = new SettingsMenuController(_settingsMenu);
+            _optionsMenu = new OptionsMenu(_settingsMenu);
             _localHostButton = root.Q<Button>("local-host-button");
             _localJoinButton = root.Q<Button>("local-join-button");
             _soloRoleButton = root.Q<Button>("solo-role-button");
@@ -170,7 +170,7 @@ namespace Anachronism.UI
             _quitButton.clicked -= OnQuitClicked;
             _optionsButton.clicked -= OnOptionsClicked;
             _settingsCloseButton.clicked -= OnSettingsCloseClicked;
-            _settingsController.Dispose();
+            _optionsMenu.Dispose();
             _localHostButton.clicked -= OnLocalHostClicked;
             _localJoinButton.clicked -= OnLocalJoinClicked;
             _soloRoleButton.clicked -= OnSoloRoleClicked;
@@ -257,7 +257,7 @@ namespace Anachronism.UI
             // Échap dans les options : retour à l'écran d'avant, sauf s'il annule la saisie d'une touche.
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && _settingsMenu.style.display == DisplayStyle.Flex
-                && !_settingsController.IsCapturingKeys)
+                && !_optionsMenu.IsCapturingKeys)
                 OnSettingsCloseClicked();
         }
 
@@ -467,14 +467,14 @@ namespace Anachronism.UI
 
         private void OnOptionsClicked()
         {
-            _settingsController.Refresh();
+            _optionsMenu.Refresh();
             SetVisible(_homePanel, false);
             SetVisible(_settingsMenu, true);
         }
 
         private void OnSettingsCloseClicked()
         {
-            _settingsController.Save();
+            _optionsMenu.Save();
             SetVisible(_settingsMenu, false);
             SetVisible(_homePanel, _currentScreen == MenuScreen.Home);
         }

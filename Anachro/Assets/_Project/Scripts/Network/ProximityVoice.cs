@@ -14,7 +14,7 @@ namespace Anachronism.Network
     /// <summary>
     /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), compressée en Opus
     /// 16 kHz (Concentus, C# pur), envoyée à l'hôte, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
-    /// Aucun indicateur de parole (règle réseau 9). Micro, mode (appuyer pour parler) et gain de sa voix lus dans GameSettings (menu Options).
+    /// Aucun indicateur de parole (règle réseau 9). Micro, mode (appuyer pour parler) et gain de sa voix lus dans PreferencesService (menu Options).
     /// </summary>
     public sealed class ProximityVoice : NetworkBehaviour
     {
@@ -114,7 +114,7 @@ namespace Anachronism.Network
             if (devices.Length == 0)
                 return;
 
-            string wanted = GameSettings.MicrophoneDevice;
+            string wanted = PreferencesService.MicrophoneDevice;
             _micDeviceOnStart = wanted;
             string device = null;
 
@@ -170,7 +170,7 @@ namespace Anachronism.Network
             bool shouldCapture = !IsVoiceMuted(match);
 
             // Encodeur en échec : pas de relance à chaque frame, seulement quand le joueur change de micro.
-            if (_hasEncoderFailed && GameSettings.MicrophoneDevice != _failedMicDevice)
+            if (_hasEncoderFailed && PreferencesService.MicrophoneDevice != _failedMicDevice)
                 _hasEncoderFailed = false;
 
             // Démarrer / couper le micro selon la phase de jeu.
@@ -180,7 +180,7 @@ namespace Anachronism.Network
                 StopCapture();
 
             // Redémarrer si le joueur a changé de micro dans les réglages.
-            if (_micClip != null && GameSettings.MicrophoneDevice != _micDeviceOnStart)
+            if (_micClip != null && PreferencesService.MicrophoneDevice != _micDeviceOnStart)
             {
                 StopCapture();
                 if (shouldCapture)
@@ -190,7 +190,7 @@ namespace Anachronism.Network
             if (_micClip == null)
                 return;
 
-            bool wantsToTalk = !GameSettings.IsPushToTalk || _pushToTalk.action.IsPressed();
+            bool wantsToTalk = !PreferencesService.IsPushToTalk || _pushToTalk.action.IsPressed();
             if (!wantsToTalk)
             {
                 // À l'appui sur la touche pour parler, partir du présent : ce qui a été dit avant ne s'ajoute pas en retard.
@@ -213,10 +213,10 @@ namespace Anachronism.Network
 
             // Lire le clip entier, ne traiter que les nouveaux échantillons.
             _micClip.GetData(_clipBuffer, 0);
-            float gain = GameSettings.MicrophoneGain;
+            float gain = PreferencesService.MicrophoneGain;
 
             // En activation vocale, ignorer le silence. Jugé après le gain : monter son micro le déclenche plus tôt.
-            if (!GameSettings.IsPushToTalk)
+            if (!PreferencesService.IsPushToTalk)
             {
                 float peak = 0f;
                 for (int i = 0; i < samplesToRead; i++)
@@ -258,7 +258,7 @@ namespace Anachronism.Network
                     // Sinon l'erreur reviendrait à chaque frame : micro coupé jusqu'au prochain changement de micro.
                     Debug.LogError($"[ProximityVoice] Encodage Opus impossible, micro coupé : {e.Message}");
                     _hasEncoderFailed = true;
-                    _failedMicDevice = GameSettings.MicrophoneDevice;
+                    _failedMicDevice = PreferencesService.MicrophoneDevice;
                     StopCapture();
                     return;
                 }

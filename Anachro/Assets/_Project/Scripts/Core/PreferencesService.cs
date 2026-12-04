@@ -7,7 +7,7 @@ namespace Anachronism.Core
     /// Réglages du joueur (menu Options) : gardés en mémoire, appliqués dès qu'ils changent, relus de settings.json au
     /// lancement. Save() écrit le fichier ; le menu l'appelle après chaque changement.
     /// </summary>
-    public static class GameSettings
+    public static class PreferencesService
     {
         private static SettingsData _data = new();
 
@@ -132,12 +132,12 @@ namespace Anachronism.Core
         }
 
         /// <summary>Multiplicateur du joueur, appliqué à la sensibilité de base du SO PlayerControllerSettings.</summary>
-        public static float MouseSensitivity
+        public static float Sensitivity
         {
-            get => _data.MouseSensitivity;
+            get => _data.Sensitivity;
             set
             {
-                _data.MouseSensitivity = value;
+                _data.Sensitivity = value;
                 Changed?.Invoke();
             }
         }
@@ -152,12 +152,12 @@ namespace Anachronism.Core
             }
         }
 
-        public static float InterfaceScale
+        public static float TextScale
         {
-            get => _data.InterfaceScale;
+            get => _data.TextScale;
             set
             {
-                _data.InterfaceScale = value;
+                _data.TextScale = value;
                 Changed?.Invoke();
             }
         }

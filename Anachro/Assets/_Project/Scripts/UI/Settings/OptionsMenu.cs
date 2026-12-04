@@ -9,7 +9,7 @@ namespace Anachronism.UI
     /// settings.json (et bindings.json) peu après chaque changement. Créé par chaque écran qui affiche ce menu, dans son OnEnable,
     /// et libéré dans son OnDisable.
     /// </summary>
-    public sealed class SettingsMenuController : IDisposable
+    public sealed class OptionsMenu : IDisposable
     {
         // Un curseur glissé change la valeur à chaque image : on n'écrit qu'une fois le geste terminé.
         private const long SaveDelayMs = 300;
@@ -25,7 +25,7 @@ namespace Anachronism.UI
         private bool _hasPendingSettings;
         private bool _hasPendingBindings;
 
-        public SettingsMenuController(VisualElement menu)
+        public OptionsMenu(VisualElement menu)
         {
             _keyBindings = new KeyBindingsBinder(menu);
             _binders = new ISettingsBinder[]
@@ -45,7 +45,7 @@ namespace Anachronism.UI
             _hideSavedLabel = menu.schedule.Execute(() => _savedLabel.RemoveFromClassList(SavedLabelVisibleClass));
             _hideSavedLabel.Pause();
 
-            GameSettings.Changed += OnSettingsChanged;
+            PreferencesService.Changed += OnSettingsChanged;
             KeyBindings.Changed += OnBindingsChanged;
         }
 
@@ -66,7 +66,7 @@ namespace Anachronism.UI
                 return;
             _pendingSave.Pause();
             if (_hasPendingSettings)
-                GameSettings.Save();
+                PreferencesService.Save();
             if (_hasPendingBindings)
                 KeyBindings.Save();
             _hasPendingSettings = false;
@@ -79,7 +79,7 @@ namespace Anachronism.UI
         public void Dispose()
         {
             Save();
-            GameSettings.Changed -= OnSettingsChanged;
+            PreferencesService.Changed -= OnSettingsChanged;
             KeyBindings.Changed -= OnBindingsChanged;
             foreach (ISettingsBinder binder in _binders)
                 binder.Dispose();

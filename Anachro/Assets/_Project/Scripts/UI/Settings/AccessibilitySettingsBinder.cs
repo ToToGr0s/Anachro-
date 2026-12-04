@@ -8,19 +8,19 @@ namespace Anachronism.UI
         // Le curseur est en pourcentage, le réglage en facteur (1 = 100 %).
         private const float PercentScale = 100f;
 
-        private readonly Slider _interfaceScaleSlider;
+        private readonly Slider _textScaleSlider;
 
         public AccessibilitySettingsBinder(VisualElement menu)
         {
-            _interfaceScaleSlider = menu.Q<Slider>("textScaleSlider");
-            _interfaceScaleSlider.RegisterValueChangedCallback(OnInterfaceScaleChanged);
+            _textScaleSlider = menu.Q<Slider>("textScaleSlider");
+            _textScaleSlider.RegisterValueChangedCallback(OnTextScaleChanged);
         }
 
-        public void Refresh() => _interfaceScaleSlider.SetValueWithoutNotify(GameSettings.InterfaceScale * PercentScale);
+        public void Refresh() => _textScaleSlider.SetValueWithoutNotify(PreferencesService.TextScale * PercentScale);
 
-        public void Dispose() => _interfaceScaleSlider.UnregisterValueChangedCallback(OnInterfaceScaleChanged);
+        public void Dispose() => _textScaleSlider.UnregisterValueChangedCallback(OnTextScaleChanged);
 
-        private void OnInterfaceScaleChanged(ChangeEvent<float> changed) =>
-            GameSettings.InterfaceScale = changed.newValue / PercentScale;
+        private void OnTextScaleChanged(ChangeEvent<float> changed) =>
+            PreferencesService.TextScale = changed.newValue / PercentScale;
     }
 }

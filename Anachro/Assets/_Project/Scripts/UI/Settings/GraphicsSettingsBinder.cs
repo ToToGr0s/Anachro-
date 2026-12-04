@@ -29,7 +29,7 @@ namespace Anachronism.UI
         public void Refresh()
         {
             _fullScreenToggle.SetValueWithoutNotify(Screen.fullScreenMode != FullScreenMode.Windowed);
-            _vSyncToggle.SetValueWithoutNotify(GameSettings.IsVSync);
+            _vSyncToggle.SetValueWithoutNotify(PreferencesService.IsVSync);
 
             _resolutions.Clear();
             _resolutionLabels.Clear();
@@ -55,9 +55,9 @@ namespace Anachronism.UI
             _vSyncToggle.UnregisterValueChangedCallback(OnVSyncChanged);
         }
 
-        private void OnVSyncChanged(ChangeEvent<bool> changed) => GameSettings.IsVSync = changed.newValue;
+        private void OnVSyncChanged(ChangeEvent<bool> changed) => PreferencesService.IsVSync = changed.newValue;
 
-        private void OnFullScreenChanged(ChangeEvent<bool> changed) => GameSettings.IsFullScreen = changed.newValue;
+        private void OnFullScreenChanged(ChangeEvent<bool> changed) => PreferencesService.IsFullScreen = changed.newValue;
 
         private void OnResolutionChanged(ChangeEvent<string> changed)
         {
@@ -65,7 +65,7 @@ namespace Anachronism.UI
             if (index < 0)
                 return;
             Vector2Int size = _resolutions[index];
-            GameSettings.SetResolution(size.x, size.y);
+            PreferencesService.SetResolution(size.x, size.y);
         }
 
         private static string Label(Vector2Int size) => $"{size.x} × {size.y}";
