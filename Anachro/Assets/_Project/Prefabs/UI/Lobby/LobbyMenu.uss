@@ -99,6 +99,29 @@
     color: rgb(155, 161, 179);
 }
 
+.button--danger {
+    background-color: rgb(150, 38, 38);
+    -unity-font-style: bold;
+}
+
+.button--danger:hover {
+    background-color: rgb(178, 50, 50);
+}
+
+.footer {
+    flex-direction: row;
+    margin-top: 24px;
+}
+
+.footer > .button {
+    flex-grow: 1;
+    flex-basis: 0;
+}
+
+.footer > #quit-button {
+    margin-right: 12px;
+}
+
 .button--small {
     height: 44px;
     font-size: 18px;

@@ -18,7 +18,10 @@
                 <ui:Button name="local-join-button" text="Rejoindre en local" class="button" />
             </ui:VisualElement>
             <ui:Label name="steam-warning" text="Steam n'est pas lancé : ferme le jeu, ouvre Steam, puis relance." class="warning" />
-            <ui:Button name="quit-button" text="Retour" class="button button--ghost" />
+            <ui:VisualElement name="home-footer" class="footer">
+                <ui:Button name="quit-button" text="Quitter" class="button button--danger" />
+                <ui:Button name="options-button" text="Options" class="button" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="connecting-panel" class="panel">
