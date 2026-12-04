@@ -11,6 +11,8 @@ namespace Anachronism.Npc
     internal sealed class NpcCrowd
     {
         private readonly List<NpcAgent> _npcs = new();
+        // NPCs spawned holding an item (NetworkNpc.SetSpawnItem).
+        private readonly HashSet<NpcAgent> _carriers = new();
         private readonly NpcSpawner _spawner;
         private readonly NpcCrowdSettings _settings;
         private readonly Object _logContext;
@@ -51,10 +53,16 @@ namespace Anachronism.Npc
             _spawner.CollectPlayers();
             SpawnUpTo(target);
 
+            // Carriers are the first NPCs of the list: removing from the end alone would keep them all.
+            int carrierTarget = CarrierTarget(target);
             for (int i = _npcs.Count - 1; i >= 0 && _npcs.Count > target; i--)
             {
-                if (_spawner.IsFarFromPlayers(_npcs[i].Body.position))
-                    Despawn(_npcs[i]);
+                NpcAgent npc = _npcs[i];
+                bool isOverShare = _carriers.Contains(npc)
+                    ? _carriers.Count > carrierTarget
+                    : _npcs.Count - _carriers.Count > target - carrierTarget;
+                if (isOverShare && _spawner.IsFarFromPlayers(npc.Body.position))
+                    Despawn(npc);
             }
             _spawner.ForgetPlayers();
 
@@ -78,24 +86,35 @@ namespace Anachronism.Npc
         {
             NpcAgent npc = _npcs[index];
             _npcs.RemoveAt(index);
+            _carriers.Remove(npc);
             Removed?.Invoke(npc);
         }
 
+        // Exactly the set share of the crowd holds an item (rounded to the nearest): the first NPCs spawned get one
+        // until the count is reached. Spawn points and skins are random, so these are random NPCs for the players.
         private void SpawnUpTo(int target)
         {
+            int carrierTarget = CarrierTarget(target);
             while (_npcs.Count < target)
             {
-                NpcAgent npc = _spawner.Spawn();
+                bool holdsItem = _carriers.Count < carrierTarget;
+                NpcAgent npc = _spawner.Spawn(holdsItem, out bool hasItem);
                 // Profile not usable: already reported by the spawner, no point trying again.
                 if (npc == null)
                     return;
                 _npcs.Add(npc);
+                // Only NPCs that really got an item count (none offline, or if the era has no item to give).
+                if (hasItem)
+                    _carriers.Add(npc);
             }
         }
+
+        private int CarrierTarget(int target) => Mathf.FloorToInt(target * _spawner.CarrierRatio + 0.5f);
 
         private void Despawn(NpcAgent npc)
         {
             _npcs.Remove(npc);
+            _carriers.Remove(npc);
             Removed?.Invoke(npc);
             _spawner.Remove(npc);
         }

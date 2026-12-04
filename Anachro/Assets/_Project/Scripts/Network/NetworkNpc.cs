@@ -29,6 +29,7 @@ namespace Anachronism.Network
         private readonly SyncVar<float> _baseSpeed = new SyncVar<float>();
 
         private NpcProfile _pendingProfile;
+        private bool _pendingHoldsItem;
         private Vector3 _lastPosition;
         private bool _isRemoteVisual;
         private bool _isCounted;
@@ -49,6 +50,15 @@ namespace Anachronism.Network
             _pendingProfile = profile;
         }
 
+        /// <summary>Appelé par le spawner serveur juste avant ServerManager.Spawn : la foule décide qui tient un objet (NpcCrowd).</summary>
+        public void SetSpawnItem(bool holdsItem)
+        {
+            _pendingHoldsItem = holdsItem;
+        }
+
+        /// <summary>Serveur : le PNJ a vraiment reçu un objet au spawn. La foule ne compte que ceux-là comme porteurs.</summary>
+        public bool HasItem { get; private set; }
+
         public override void OnStartServer()
         {
             base.OnStartServer();
@@ -64,8 +74,7 @@ namespace Anachronism.Network
             _profileIndex.Value = (byte)index;
             _baseSpeed.Value = _agent.BaseSpeed;
             _skinIndex.Value = (byte)Mathf.Min(_agent.VisualIndex, byte.MaxValue);
-            if (_heldItem != null)
-                _heldItem.PickRandomPeriodItemServer();
+            HasItem = _pendingHoldsItem && _heldItem != null && _heldItem.GiveRandomPeriodItemServer();
         }
 
         /// <summary>Nouveau skin au hasard (réglages de l'hôte). Le comportement du PNJ ne change pas.</summary>
