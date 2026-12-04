@@ -144,6 +144,7 @@ GameObject:
   - component: {fileID: 2587297866870453217}
   - component: {fileID: 3781064579449995875}
   - component: {fileID: 4736736144225096798}
+  - component: {fileID: 7301744483458074023}
   m_Layer: 9
   m_Name: Player_Base
   m_TagString: Untagged
@@ -349,6 +350,18 @@ MonoBehaviour:
   _settings: {fileID: 11400000, guid: 277c5246d3431694ea154502c5a8d292, type: 2}
   _panelSettings: {fileID: 11400000, guid: 688ca5789eede2a49b630b8f32bb8565, type: 2}
   _hudLayout: {fileID: 9197481963319205126, guid: efc102f17f10b7e4685c5d72b8ef638a, type: 3}
+--- !u!114 &7301744483458074023
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622806563057723990}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbade8ff648d33447aa8ca79c614454b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.PlayerNpcPusher
 --- !u!1 &755369666334411961
 GameObject:
   m_ObjectHideFlags: 0
