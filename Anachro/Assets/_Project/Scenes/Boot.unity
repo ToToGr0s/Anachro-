@@ -442,6 +442,7 @@ GameObject:
   m_Component:
   - component: {fileID: 877967025}
   - component: {fileID: 877967024}
+  - component: {fileID: 877967026}
   m_Layer: 0
   m_Name: Services
   m_TagString: Untagged
@@ -476,6 +477,19 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &877967026
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 877967023}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a09b96a7a366ea4eb9721fefdb3c76f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Core.AudioMixerSettings
+  _mixer: {fileID: 24100000, guid: af7a62dec8da6ab4799d85e842f100aa, type: 2}
 --- !u!1 &1056042162
 GameObject:
   m_ObjectHideFlags: 0
@@ -509,7 +523,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.UI.DisplayController
   _windowSize: {x: 1280, y: 720}
-  _focusedVSyncCount: 1
+  _cappedFrameRate: 60
   _backgroundFrameRate: 30
 --- !u!114 &1056042165
 MonoBehaviour:
@@ -778,6 +792,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Network.SteamLobby
   _maxPlayers: 8
   _joinTimeout: 15
+  _connectionTimeoutSeconds: 30
 --- !u!114 &1418230396
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1064,7 +1079,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.UI.LobbyMenu
   _homeSceneName: Lobby
-  _backSceneName: Lobby
 --- !u!114 &1729188266
 MonoBehaviour:
   m_ObjectHideFlags: 0

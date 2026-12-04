@@ -12,7 +12,7 @@ namespace Anachronism.Network
     /// <summary>
     /// Vocal de proximité sur l'avatar. Voix captée par Unity Microphone (choix du device en jeu), envoyée à l'hôte en
     /// PCM 16 bits 16 kHz, relayée aux joueurs à portée, jouée en 3D sur l'avatar source.
-    /// Aucun indicateur de parole (règle réseau 9). Micro et mode (appuyer pour parler) lus dans GameSettings (menu Options).
+    /// Aucun indicateur de parole (règle réseau 9). Micro, mode (appuyer pour parler) et volume de sa voix lus dans GameSettings (menu Options).
     /// </summary>
     public sealed class ProximityVoice : NetworkBehaviour
     {
@@ -169,14 +169,15 @@ namespace Anachronism.Network
 
             // Lire le clip entier, ne traiter que les nouveaux échantillons.
             _micClip.GetData(_clipBuffer, 0);
+            float gain = GameSettings.MicrophoneGain;
 
-            // En activation vocale, ignorer le silence.
+            // En activation vocale, ignorer le silence. Jugé après le gain : monter son micro le déclenche plus tôt.
             if (!GameSettings.IsPushToTalk)
             {
                 float peak = 0f;
                 for (int i = 0; i < samplesToRead; i++)
                 {
-                    float abs = Mathf.Abs(_clipBuffer[(_micReadPos + i) % totalSamples]);
+                    float abs = Mathf.Abs(_clipBuffer[(_micReadPos + i) % totalSamples] * gain);
                     if (abs > peak) peak = abs;
                 }
                 if (peak < VoiceActivationThreshold)
@@ -198,7 +199,7 @@ namespace Anachronism.Network
             int byteCount = samplesToRead * 2;
             for (int i = 0; i < samplesToRead; i++)
             {
-                float sample = _clipBuffer[(_micReadPos + startOffset + i) % totalSamples];
+                float sample = _clipBuffer[(_micReadPos + startOffset + i) % totalSamples] * gain;
                 short pcm = (short)(Mathf.Clamp(sample, -1f, 1f) * 32767f);
                 _sendBuffer[i * 2] = (byte)(pcm & 0xFF);
                 _sendBuffer[i * 2 + 1] = (byte)((pcm >> 8) & 0xFF);

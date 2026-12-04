@@ -61,7 +61,6 @@ namespace Anachronism.Core
             }
         }
 
-        // TODO (Olivier) : appliquer les volumes au mixer AM_Main (étape mixer).
         public static float MasterVolume
         {
             get => _data.MasterVolume;
@@ -118,6 +117,16 @@ namespace Anachronism.Core
             set
             {
                 _data.IsPushToTalk = value;
+                Changed?.Invoke();
+            }
+        }
+
+        public static float MicrophoneGain
+        {
+            get => _data.MicrophoneGain;
+            set
+            {
+                _data.MicrophoneGain = value;
                 Changed?.Invoke();
             }
         }

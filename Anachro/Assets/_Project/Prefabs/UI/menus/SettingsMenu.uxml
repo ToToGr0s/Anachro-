@@ -9,6 +9,7 @@
                 <ui:Slider label="Effets" value="100" high-value="100" name="sfxVolumeSlider" class="settings-menu__field"/>
                 <ui:Slider label="Voix des joueurs" value="100" high-value="100" name="voiceVolumeSlider" class="settings-menu__field"/>
                 <ui:DropdownField label="Micro" name="microphoneDropdown" class="settings-menu__field"/>
+                <ui:Slider label="Volume de mon micro" value="100" high-value="200" name="microphoneGainSlider" class="settings-menu__field"/>
                 <ui:DropdownField label="Mode du micro" choices="Appuyer pour parler,Toujours actif" index="0" name="voiceModeDropdown" class="settings-menu__field"/>
             </ui:Tab>
             <ui:Tab label="Graphismes" name="graphicsTab">

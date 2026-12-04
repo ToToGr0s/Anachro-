@@ -41,7 +41,7 @@ AudioSource:
   m_GameObject: {fileID: 454643568122817537}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 8164952746848620292, guid: af7a62dec8da6ab4799d85e842f100aa, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -556,7 +556,7 @@ AudioSource:
   m_GameObject: {fileID: 2065460743806169693}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 5774541366529213921, guid: af7a62dec8da6ab4799d85e842f100aa, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -1355,6 +1355,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Anachronism.Runtime::Anachronism.Gameplay.PlacementGhost
   _validMaterial: {fileID: 2100000, guid: 7997701f74e130046ba9df4e9e5e0682, type: 2}
   _invalidMaterial: {fileID: 2100000, guid: b64197dc3d942e44db8d6cd429d1417f, type: 2}
+  _followSharpness: 20
+  _fadeDuration: 0.12
 --- !u!114 &4790523065084742268
 MonoBehaviour:
   m_ObjectHideFlags: 0

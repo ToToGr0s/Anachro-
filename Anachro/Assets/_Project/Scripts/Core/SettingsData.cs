@@ -23,6 +23,8 @@ namespace Anachronism.Core
         // Vide = micro par défaut du système.
         [SerializeField] private string _microphoneDevice = string.Empty;
         [SerializeField] private bool _isPushToTalk = true;
+        // Gain appliqué à sa propre voix avant l'envoi : 1 = inchangé, 2 = deux fois plus fort.
+        [SerializeField] private float _microphoneGain = 1f;
         [SerializeField] private float _mouseSensitivity = 1f;
         [SerializeField] private bool _isInvertY;
         // 1 = taille normale de l'interface.
@@ -88,6 +90,12 @@ namespace Anachronism.Core
         {
             get => _isPushToTalk;
             set => _isPushToTalk = value;
+        }
+
+        public float MicrophoneGain
+        {
+            get => _microphoneGain;
+            set => _microphoneGain = Mathf.Clamp(value, 0f, 2f);
         }
 
         public float MouseSensitivity
