@@ -8,6 +8,9 @@ namespace Anachronism.Core
     public sealed class SettingsData
     {
         public const int CurrentVersion = 1;
+        // Au-delà de 125 %, les écrans pensés en 16:9 débordent.
+        public const float MinInterfaceScale = 0.8f;
+        public const float MaxInterfaceScale = 1.25f;
 
         [SerializeField] private int _version = CurrentVersion;
         [SerializeField] private bool _isFullScreen = true;
@@ -113,7 +116,7 @@ namespace Anachronism.Core
         public float InterfaceScale
         {
             get => _interfaceScale;
-            set => _interfaceScale = Mathf.Max(0.1f, value);
+            set => _interfaceScale = Mathf.Clamp(value, MinInterfaceScale, MaxInterfaceScale);
         }
     }
 }

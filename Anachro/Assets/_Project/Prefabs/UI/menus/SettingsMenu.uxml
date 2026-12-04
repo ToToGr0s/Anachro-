@@ -25,8 +25,9 @@
                 <ui:ScrollView name="bindingsList" class="settings-menu__bindings"/>
             </ui:Tab>
             <ui:Tab label="Accessibilité" name="accessibilityTab">
-                <ui:DropdownField label="Langue" choices="Français,English" index="0" name="languageDropdown" class="settings-menu__field" tooltip="Langue des textes du jeu. Bientôt disponible."/>
-                <ui:Slider label="Taille du texte (%)" value="100" low-value="80" high-value="150" name="textScaleSlider" class="settings-menu__field" tooltip="Taille des menus et des textes. Bientôt disponible."/>
+                <!-- TODO (Olivier) : afficher la langue quand les textes seront traduits (package com.unity.localization à valider). -->
+                <ui:DropdownField label="Langue" choices="Français,English" index="0" name="languageDropdown" class="settings-menu__field" tooltip="Langue des textes du jeu." style="display: none;"/>
+                <ui:Slider label="Taille de l'interface (%)" value="100" low-value="80" high-value="125" name="textScaleSlider" class="settings-menu__field" tooltip="Agrandit ou réduit les menus et les textes."/>
             </ui:Tab>
         </ui:TabView>
         <ui:VisualElement class="settings-menu__footer">

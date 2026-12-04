@@ -152,7 +152,6 @@ namespace Anachronism.Core
             }
         }
 
-        // TODO (Olivier) : appliquer l'échelle à AnachroPanelSettings (étape accessibilité).
         public static float InterfaceScale
         {
             get => _data.InterfaceScale;
