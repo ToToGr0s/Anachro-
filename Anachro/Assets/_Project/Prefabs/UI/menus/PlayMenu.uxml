@@ -1,54 +1,59 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <ui:Template name="SettingsMenu" src="project://database/Assets/_Project/Prefabs/UI/menus/SettingsMenu.uxml?fileID=9197481963319205126&amp;guid=4a29e62c0f2175f46ba53e25ac010e93&amp;type=3#SettingsMenu"/>
+    <Style src="../AnachroBase.uss"/>
     <Style src="PlayMenu.uss"/>
-    <ui:VisualElement name="inGameGroup" style="flex-grow: 1; display: flex;">
-        <ui:VisualElement name="anachronismToolsGroup" style="flex-grow: 1; position: absolute; height: 273px; width: 989px; top: 805px; left: 490px; flex-direction: row; justify-content: space-around;">
-            <ui:Button text="grand" name="bigDisruptionButton" style="flex-direction: column-reverse;">
-                <ui:ProgressBar value="22" title="grand" name="bigDisruptionBar"/>
-            </ui:Button>
-            <ui:Button text="petit" enable-rich-text="false" name="smallDisruptionButton" style="flex-direction: column-reverse;">
-                <ui:ProgressBar value="22" title="petit" focusable="false" name="smallDisruptionBar" style="flex-direction: row;"/>
-            </ui:Button>
-            <ui:Button text="medium" name="mediumDisruptionButton" style="flex-direction: column-reverse;">
-                <ui:ProgressBar value="22" title="moyen" name="mediumDisruptionBar" style="flex-direction: row;"/>
-            </ui:Button>
-        </ui:VisualElement>
-        <ui:ProgressBar value="22" title="" name="deregulationBar" style="align-self: stretch;"/>
-        <ui:Label text="" name="timer" class="hud-text" style="align-self: stretch;"/>
+    <ui:VisualElement name="inGameGroup" class="play-hud" picking-mode="Ignore">
+        <ui:ProgressBar value="0" title="" name="deregulationBar" class="play-deregulation"/>
+        <ui:Label text="" name="timer" class="play-timer hud-text" picking-mode="Ignore"/>
         <!-- Ajouts online (Théo) : rôle, phase, compte à rebours de la dernière chance, réticule et son retour de tir. -->
-        <ui:Label text="" name="roleLabel" class="play-role" picking-mode="Ignore"/>
+        <ui:Label text="" name="roleLabel" class="play-role hud-text" picking-mode="Ignore"/>
         <ui:Label text="" name="phaseLabel" class="play-phase hud-text" picking-mode="Ignore"/>
         <ui:Label text="" name="endCountdown" class="play-countdown" picking-mode="Ignore"/>
         <ui:VisualElement name="reticle" class="play-reticle" picking-mode="Ignore">
             <ui:VisualElement class="play-reticle__line play-reticle__line--horizontal" picking-mode="Ignore"/>
             <ui:VisualElement class="play-reticle__line play-reticle__line--vertical" picking-mode="Ignore"/>
         </ui:VisualElement>
+        <ui:VisualElement name="anachronismToolsGroup" class="play-tools" picking-mode="Ignore">
+            <ui:Button text="Petit" name="smallDisruptionButton" class="play-tool">
+                <ui:ProgressBar value="0" title="" focusable="false" name="smallDisruptionBar" class="play-tool__bar"/>
+            </ui:Button>
+            <ui:Button text="Moyen" name="mediumDisruptionButton" class="play-tool">
+                <ui:ProgressBar value="0" title="" focusable="false" name="mediumDisruptionBar" class="play-tool__bar"/>
+            </ui:Button>
+            <ui:Button text="Grand" name="bigDisruptionButton" class="play-tool">
+                <ui:ProgressBar value="0" title="" focusable="false" name="bigDisruptionBar" class="play-tool__bar"/>
+            </ui:Button>
+        </ui:VisualElement>
     </ui:VisualElement>
-    <ui:VisualElement name="pauseMenuGroup" style="flex-grow: 1; position: absolute; height: 1091px; width: 1921px; align-self: center; flex-direction: row; display: flex;">
-        <ui:GroupBox name="commands" style="width: 1244px;">
-            <ui:Label text="Label" style="align-self: center;"/>
-            <ui:Button text="reprendre" name="resumeButton"/>
-            <ui:Button text="options" name="settingsButton"/>
-            <ui:Button text="quitter" name="quitButton"/>
+    <ui:VisualElement name="pauseMenuGroup" class="anachro-overlay">
+        <ui:VisualElement name="commands" class="anachro-panel">
+            <ui:Label text="PAUSE" class="anachro-title"/>
+            <ui:Button text="Reprendre" name="resumeButton" class="anachro-button anachro-button--primary"/>
+            <ui:Button text="Options" name="settingsButton" class="anachro-button"/>
+            <ui:Button text="Quitter la partie" name="quitButton" class="anachro-button"/>
             <!-- Ajout online (Théo) : réglages de l'hôte, visibles par l'hôte seul. -->
             <ui:VisualElement name="hostSection">
-                <ui:Button text="recharger les PNJ" name="reloadNpcsButton"/>
-                <ui:Button text="nouveaux skins pour les PNJ" name="rerollSkinsButton"/>
-                <ui:Label text="" name="hostStatus"/>
+                <ui:Label text="Hôte" class="anachro-caption"/>
+                <ui:Button text="Recharger les PNJ" name="reloadNpcsButton" class="anachro-button anachro-button--small"/>
+                <ui:Button text="Nouveaux skins pour les PNJ" name="rerollSkinsButton" class="anachro-button anachro-button--small"/>
+                <ui:Label text="" name="hostStatus" class="anachro-info"/>
             </ui:VisualElement>
-        </ui:GroupBox>
-        <ui:GroupBox name="controls">
+        </ui:VisualElement>
+        <!-- TODO (Olivier) : afficher les commandes (clavier, souris, actions) avec l'écran « Comment jouer » (S13). -->
+        <ui:VisualElement name="controls" style="display: none;">
             <ui:Image name="keyboard"/>
             <ui:Image name="mouse"/>
             <ui:Image name="specialActions"/>
-        </ui:GroupBox>
+        </ui:VisualElement>
     </ui:VisualElement>
-    <ui:VisualElement name="popUpGroup" style="flex-grow: 1; position: absolute; height: 663px; width: 874px; top: 183px; left: 581px;">
-        <ui:Label text="que voulez-vous faire ?" style="align-self: center;"/>
-        <ui:GroupBox style="opacity: 1; flex-direction: row; justify-content: space-evenly;">
-            <ui:Button text="menu principal" name="mainMenuButton"/>
-            <ui:Button text="quitter" name="quitQuitButton"/>
-        </ui:GroupBox>
+    <ui:VisualElement name="popUpGroup" class="anachro-overlay">
+        <ui:VisualElement class="anachro-panel">
+            <ui:Label text="Quitter la partie ?" class="anachro-title"/>
+            <ui:VisualElement class="anachro-row">
+                <ui:Button text="Menu principal" name="mainMenuButton" class="anachro-button"/>
+                <ui:Button text="Quitter le jeu" name="quitQuitButton" class="anachro-button anachro-button--danger"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
     <ui:Instance template="SettingsMenu" name="settingsGroup" style="position: absolute; top: 0; right: 0; bottom: 0; left: 0;"/>
 </ui:UXML>
