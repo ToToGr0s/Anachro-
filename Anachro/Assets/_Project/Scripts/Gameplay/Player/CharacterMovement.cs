@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Anachronism.Gameplay
@@ -20,6 +21,10 @@ namespace Anachronism.Gameplay
 
         // Large : au milieu d'un groupe de PNJ, le sol pouvait sortir des 8 premiers et n'était plus repoussé.
         private readonly Collider[] _overlaps = new Collider[16];
+        // Joueur ou non, pour chaque capsule de personnage déjà croisée : TryGetComponent une seule fois par collider.
+        private readonly Dictionary<Collider, bool> _isPlayerCache = new Dictionary<Collider, bool>();
+        // Au-delà, le cache est vidé (PNJ détruits, avatars repartis) : il se reremplit au fil des contacts.
+        private const int MaxPlayerCacheSize = 128;
 
         private CapsuleCollider _capsule;
         // Décor : tout sauf la couche Character. Les personnages (joueurs, PNJ) sont testés à part : ils bloquent le
@@ -82,6 +87,11 @@ namespace Anachronism.Gameplay
             // Trigger: nos propres requetes (qui ignorent les triggers) ne tapent jamais dans notre capsule
             _capsule.isTrigger = true;
 
+            // Poussée des PNJ (PlayerNpcPusher) ajoutée par code sur la racine, à côté de la capsule : rien à brancher dans
+            // le prefab du joueur. Elle sert aussi de repère « ceci est un joueur » (voir IsPlayer).
+            if (!_body.TryGetComponent(out PlayerNpcPusher _))
+                _body.gameObject.AddComponent<PlayerNpcPusher>();
+
             Camera cam = _body.GetComponentInChildren<Camera>();
             if (cam != null)
             {
@@ -116,6 +126,7 @@ namespace Anachronism.Gameplay
             _isSprinting = false;
             _isRunning = false;
             _isLocked = false;
+            _isPlayerCache.Clear();
         }
 
         // ---------- Geometrie de la capsule et requetes ----------
@@ -143,6 +154,20 @@ namespace Anachronism.Gameplay
                 hasHit = true;
             }
             return hasHit;
+        }
+
+        // Repère explicite d'un joueur : sa capsule porte PlayerNpcPusher (ajouté dans Awake sur tous les avatars, même
+        // ceux des autres). Tout autre personnage de la couche Character est un PNJ. Ne dépend pas du réglage trigger.
+        private bool IsPlayer(Collider other)
+        {
+            if (_isPlayerCache.TryGetValue(other, out bool isPlayer))
+                return isPlayer;
+
+            if (_isPlayerCache.Count >= MaxPlayerCacheSize)
+                _isPlayerCache.Clear();
+            isPlayer = other.TryGetComponent(out PlayerNpcPusher _);
+            _isPlayerCache[other] = isPlayer;
+            return isPlayer;
         }
 
         private bool IsCharacter(Collider other) => (_characterMask & (1 << other.gameObject.layer)) != 0;
@@ -198,11 +223,14 @@ namespace Anachronism.Gameplay
                 return move;
 
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
-            // Triggers ignorés : seuls les PNJ (capsule pleine) remontent, pas les joueurs ni notre capsule.
-            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
             for (int i = 0; i < count; i++)
             {
-                Vector3 toNpc = _overlaps[i].bounds.center - position;
+                Collider other = _overlaps[i];
+                if (other == _capsule || IsPlayer(other))
+                    continue;
+
+                Vector3 toNpc = other.bounds.center - position;
                 toNpc.y = 0f;
                 if (toNpc.sqrMagnitude < 0.0001f)
                     continue;
@@ -228,10 +256,7 @@ namespace Anachronism.Gameplay
             for (int i = 0; i < count; i++)
             {
                 Collider other = _overlaps[i];
-                // Joueur ou PNJ, sans GetComponent à chaque image : un joueur a forcément une capsule trigger (posée par
-                // CharacterMovement.Awake sur tous les avatars, même ceux des autres), un PNJ une capsule pleine
-                // (Npc_v0, NavMeshAgent). Si le prefab PNJ passe un jour en trigger, il faudra un autre repère ici.
-                if (other == _capsule || !other.isTrigger)
+                if (other == _capsule || !IsPlayer(other))
                     continue;
 
                 if (!Physics.ComputePenetration(_capsule, position, _body.rotation,

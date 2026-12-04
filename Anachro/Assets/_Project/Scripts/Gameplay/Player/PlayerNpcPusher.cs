@@ -22,12 +22,15 @@ namespace Anachronism.Gameplay
         private readonly Collider[] _overlaps = new Collider[32];
         // Agent de chaque PNJ déjà croisé : GetComponentInParent une seule fois par PNJ, pas à chaque image.
         private readonly Dictionary<Collider, NavMeshAgent> _agents = new Dictionary<Collider, NavMeshAgent>();
+        private const int MaxAgentCacheSize = 256;
 
         // Poussées demandées pour chaque PNJ pendant cette image, tous joueurs confondus, appliquées une seule fois en
         // LateUpdate. Additionnées en vecteurs : deux joueurs de part et d'autre s'annulent (le PNJ reste coincé entre eux
         // au lieu d'être poussé à travers l'un), deux joueurs du même côté ne le projettent pas (total borné).
         // Partagé entre les avatars, vidé après application (pas de fuite, même sans rechargement de domaine).
         private static readonly Dictionary<NavMeshAgent, Vector3> PendingPushes = new Dictionary<NavMeshAgent, Vector3>();
+        // Vitesse max de la dernière demande : la même pour tous, car tous les avatars partagent le même asset
+        // PlayerControllerSettings. Si les rôles avaient un jour des réglages différents, la borne serait à revoir.
         private static float _pendingMaxPush;
         private static int _appliedFrame = -1;
 
@@ -38,7 +41,8 @@ namespace Anachronism.Gameplay
         private bool _hasWarnedFullBuffer;
 
         // Les PNJ ne bougent que là où tourne leur IA : chez l'hôte, ou hors ligne (aucun réseau démarré, sandbox).
-        // Un simple client ne fait rien : il n'a pas d'agent actif.
+        // Un client connecté ne fait rien : il n'a pas d'agent actif. Pendant sa connexion (client pas encore démarré),
+        // ceci est vrai un court instant : l'obstacle peut alors être ajouté chez lui, sans effet (aucun agent à éviter).
         // Sans NetworkManager dans la scène (sandbox), InstanceFinder écrirait un log à chaque appel : on le teste d'abord.
         private static bool RunsNpcs => FishNet.Managing.NetworkManager.Instances.Count == 0
             || InstanceFinder.IsServerStarted || !InstanceFinder.IsClientStarted;
@@ -218,9 +222,21 @@ namespace Anachronism.Gameplay
 
         private NavMeshAgent GetAgent(Collider npc)
         {
-            if (!_agents.TryGetValue(npc, out NavMeshAgent agent))
+            // PNJ détruit depuis (respawn, fin de partie) : l'entrée est retirée et recherchée à nouveau.
+            if (_agents.TryGetValue(npc, out NavMeshAgent agent))
             {
-                agent = npc.GetComponentInParent<NavMeshAgent>();
+                if (agent != null)
+                    return agent;
+                _agents.Remove(npc);
+            }
+
+            // Pas mis en cache s'il n'a pas d'agent : seules de vraies entrées de PNJ restent. Vidé au-delà d'une taille
+            // raisonnable (longue partie, PNJ remplacés) : il se reremplit au fil des contacts.
+            agent = npc.GetComponentInParent<NavMeshAgent>();
+            if (agent != null)
+            {
+                if (_agents.Count >= MaxAgentCacheSize)
+                    _agents.Clear();
                 _agents[npc] = agent;
             }
             return agent;
