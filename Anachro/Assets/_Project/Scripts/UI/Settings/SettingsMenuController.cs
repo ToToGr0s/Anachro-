@@ -6,7 +6,7 @@ namespace Anachronism.UI
 {
     /// <summary>
     /// Branche le menu Options partagé (SettingsMenu.uxml) sur les réglages, un binder par onglet, et sauvegarde
-    /// settings.json peu après chaque changement. Créé par chaque écran qui affiche ce menu, dans son OnEnable,
+    /// settings.json (et bindings.json) peu après chaque changement. Créé par chaque écran qui affiche ce menu, dans son OnEnable,
     /// et libéré dans son OnDisable.
     /// </summary>
     public sealed class SettingsMenuController : IDisposable
@@ -21,7 +21,8 @@ namespace Anachronism.UI
         private readonly TooltipPresenter _tooltips;
         private readonly IVisualElementScheduledItem _pendingSave;
         private readonly IVisualElementScheduledItem _hideSavedLabel;
-        private bool _hasPendingSave;
+        private bool _hasPendingSettings;
+        private bool _hasPendingBindings;
 
         public SettingsMenuController(VisualElement menu)
         {
@@ -31,6 +32,7 @@ namespace Anachronism.UI
                 new VoiceSettingsBinder(menu),
                 new GraphicsSettingsBinder(menu),
                 new ControlsSettingsBinder(menu),
+                new KeyBindingsBinder(menu),
                 new AccessibilitySettingsBinder(menu)
             };
             _savedLabel = menu.Q<Label>("savedLabel");
@@ -42,6 +44,7 @@ namespace Anachronism.UI
             _hideSavedLabel.Pause();
 
             GameSettings.Changed += OnSettingsChanged;
+            KeyBindings.Changed += OnBindingsChanged;
         }
 
         // Relu à chaque ouverture : F11 ou un micro branché entre-temps changent ce qu'il faut afficher.
@@ -54,11 +57,15 @@ namespace Anachronism.UI
         /// <summary>Écrit tout de suite un changement encore en attente (menu fermé avant le délai).</summary>
         public void Save()
         {
-            if (!_hasPendingSave)
+            if (!_hasPendingSettings && !_hasPendingBindings)
                 return;
-            _hasPendingSave = false;
             _pendingSave.Pause();
-            GameSettings.Save();
+            if (_hasPendingSettings)
+                GameSettings.Save();
+            if (_hasPendingBindings)
+                KeyBindings.Save();
+            _hasPendingSettings = false;
+            _hasPendingBindings = false;
 
             _savedLabel.AddToClassList(SavedLabelVisibleClass);
             _hideSavedLabel.ExecuteLater(SavedLabelDurationMs);
@@ -68,6 +75,7 @@ namespace Anachronism.UI
         {
             Save();
             GameSettings.Changed -= OnSettingsChanged;
+            KeyBindings.Changed -= OnBindingsChanged;
             foreach (ISettingsBinder binder in _binders)
                 binder.Dispose();
             _tooltips.Dispose();
@@ -75,7 +83,13 @@ namespace Anachronism.UI
 
         private void OnSettingsChanged()
         {
-            _hasPendingSave = true;
+            _hasPendingSettings = true;
+            _pendingSave.ExecuteLater(SaveDelayMs);
+        }
+
+        private void OnBindingsChanged()
+        {
+            _hasPendingBindings = true;
             _pendingSave.ExecuteLater(SaveDelayMs);
         }
     }

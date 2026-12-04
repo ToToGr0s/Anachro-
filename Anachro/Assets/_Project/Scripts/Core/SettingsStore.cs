@@ -9,7 +9,10 @@ namespace Anachronism.Core
     {
         private const string SettingsFileName = "settings.json";
 
+        private const string BindingsFileName = "bindings.json";
+
         private static string SettingsPath => Path.Combine(Application.persistentDataPath, SettingsFileName);
+        private static string BindingsPath => Path.Combine(Application.persistentDataPath, BindingsFileName);
 
         public static SettingsData LoadSettings()
         {
@@ -31,6 +34,26 @@ namespace Anachronism.Core
         }
 
         public static void SaveSettings(SettingsData data) => WriteSafely(SettingsPath, JsonUtility.ToJson(data, true));
+
+        /// <summary>Touches modifiées par le joueur, au format de SaveBindingOverridesAsJson ; vide si aucune.</summary>
+        public static string LoadBindings()
+        {
+            string path = BindingsPath;
+            if (!File.Exists(path))
+                return string.Empty;
+
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException exception)
+            {
+                Debug.LogWarning($"[SettingsStore] {path} illisible, touches par défaut : {exception.Message}");
+                return string.Empty;
+            }
+        }
+
+        public static void SaveBindings(string overridesJson) => WriteSafely(BindingsPath, overridesJson);
 
         // Écrit à côté puis remplace : un plantage pendant l'écriture laisse l'ancien fichier intact.
         private static void WriteSafely(string path, string content)

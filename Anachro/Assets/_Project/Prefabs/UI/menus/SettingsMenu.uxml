@@ -23,6 +23,7 @@
                 <ui:Toggle label="Inverser l'axe vertical" name="invertYToggle" class="settings-menu__field" tooltip="Pousser la souris vers l'avant fait regarder vers le bas, comme dans un avion."/>
                 <ui:Label text="Touches" class="settings-menu__caption"/>
                 <ui:ScrollView name="bindingsList" class="settings-menu__bindings"/>
+                <ui:Button text="Réinitialiser les touches" name="resetBindingsButton" class="settings-menu__button settings-menu__reset" tooltip="Remet toutes les touches comme au premier lancement."/>
             </ui:Tab>
             <ui:Tab label="Accessibilité" name="accessibilityTab">
                 <!-- TODO (Olivier) : afficher la langue quand les textes seront traduits (package com.unity.localization à valider). -->

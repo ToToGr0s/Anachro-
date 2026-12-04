@@ -31,6 +31,7 @@ namespace Anachronism.Network
 
         [Tooltip("Source 3D de la voix (enfant à hauteur de tête).")]
         [SerializeField] private AudioSource _audioSource;
+        [SerializeField] private InputActionReference _pushToTalk;
 
         // Capture (owner)
         private AudioClip _micClip;
@@ -113,8 +114,11 @@ namespace Anachronism.Network
             _micReadPos = 0;
             _clipBuffer = new float[CaptureRate * MicLoopLengthSec];
             _sendBuffer = new byte[MaxPacketBytes];
+            // Carte d'actions à part : PlayerInput l'ignore, on parle aussi menu ouvert ou capturé.
+            _pushToTalk.action.Enable();
         }
 
+        // Seul l'owner a un clip : un avatar distant qui disparaît ne coupe pas la touche du joueur local (action partagée).
         private void StopCapture()
         {
             if (_micClip != null)
@@ -122,6 +126,7 @@ namespace Anachronism.Network
                 Microphone.End(_activeMicDevice);
                 Destroy(_micClip);
                 _micClip = null;
+                _pushToTalk.action.Disable();
             }
         }
 
@@ -150,8 +155,7 @@ namespace Anachronism.Network
             if (_micClip == null)
                 return;
 
-            Keyboard keyboard = Keyboard.current;
-            bool wantsToTalk = !GameSettings.IsPushToTalk || (keyboard != null && keyboard.vKey.isPressed);
+            bool wantsToTalk = !GameSettings.IsPushToTalk || _pushToTalk.action.IsPressed();
             if (!wantsToTalk)
                 return;
 

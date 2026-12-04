@@ -108,6 +108,43 @@
     border-radius: 10px;
 }
 
+.settings-menu__binding {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 16px;
+}
+
+.settings-menu__binding > .unity-label {
+    font-size: 22px;
+    color: rgb(233, 235, 241);
+}
+
+.settings-menu__binding-key {
+    min-width: 240px;
+    height: 40px;
+    font-size: 20px;
+    color: rgb(233, 235, 241);
+    background-color: rgb(50, 55, 70);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+}
+
+.settings-menu__binding-key:hover {
+    background-color: rgb(64, 70, 88);
+}
+
+.settings-menu__binding-key--listening {
+    color: rgb(240, 138, 75);
+    border-color: rgb(240, 138, 75);
+}
+
+.settings-menu__reset {
+    align-self: flex-end;
+    margin-top: 12px;
+}
+
 .settings-menu__footer {
     flex-direction: row;
     justify-content: flex-end;
