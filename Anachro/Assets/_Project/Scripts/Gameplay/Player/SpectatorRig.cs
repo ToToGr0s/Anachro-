@@ -10,7 +10,7 @@ namespace Anachronism.Gameplay
 {
     // Spectateur du fugitif capturé (GDD 2.13.2) : la caméra de la scène est placée aux yeux d'un coéquipier libre,
     // en première personne, dans la direction de son corps : le spectateur voit ce que voit le coéquipier, sans pouvoir
-    // tourner la caméra lui-même. TODO (Celian) : le regard haut/bas du coéquipier n'est pas synchronisé, la vue reste à
+    // tourner la caméra lui-même. TODO (Célian) : le regard haut/bas du coéquipier n'est pas synchronisé, la vue reste à
     // l'horizontale (à voir avec Théo : envoi de l'inclinaison aux seuls coéquipiers capturés).
     // Molette ou clics pour changer de coéquipier ; l'affichage (rappel en bas à droite) est dans SpectatorHud, qui écoute
     // WatchedChanged et Released.
@@ -28,6 +28,10 @@ namespace Anachronism.Gameplay
         private PlayerControllerSettings _settings;
         private MatchManager _match;
         private Camera _camera;
+        // Écoute du son ajoutée avec la caméra de secours (map sans caméra de scène), retirée si celle de la scène revient.
+        private AudioListener _ownListener;
+        // Client vu connecté au moins une fois : seule une déconnexion après coup veut dire « partie quittée ».
+        private bool _wasClientInitialized;
         private int _index;
         private NetworkObject _watched;
         private Transform _watchedEye;
@@ -141,8 +145,13 @@ namespace Anachronism.Gameplay
         private void Update()
         {
             // Partie quittée (retour au menu principal) : la connexion s'arrête, le MatchManager de la map est désactivé ou
-            // détruit ; sans ça ce spectateur continuerait de bloquer la souris dans le menu.
-            if (_match == null || !_match.IsClientInitialized)
+            // détruit ; sans ça ce spectateur continuerait de bloquer la souris dans le menu. Un client pas encore
+            // initialisé (début de connexion) n'est pas une sortie : on attend de l'avoir vu connecté.
+            if (_match != null && _match.IsClientInitialized)
+            {
+                _wasClientInitialized = true;
+            }
+            else if (_match == null || _wasClientInitialized)
             {
                 Destroy(gameObject);
                 return;
@@ -177,13 +186,24 @@ namespace Anachronism.Gameplay
 
             // Caméra de la scène : rallumée par PlayerNetworkSetup à la capture, puis au retrait de l'avatar.
             // Map sans caméra de scène (tag MainCamera) : le spectateur prend la sienne, avec l'écoute du son.
+            // Caméra de la scène rallumée après coup : on lui rend la main plutôt que de garder deux caméras.
+            // Camera.main est mis en cache par Unity : le tester à chaque image ne coûte presque rien.
+            if (_camera != null && !_hasCameraState && Camera.main != null)
+            {
+                Destroy(_camera);
+                if (_ownListener != null)
+                    Destroy(_ownListener);
+                _camera = null;
+                _ownListener = null;
+            }
+
             if (_camera == null)
             {
                 _camera = Camera.main;
                 if (_camera == null)
                 {
                     _camera = gameObject.AddComponent<Camera>();
-                    gameObject.AddComponent<AudioListener>();
+                    _ownListener = gameObject.AddComponent<AudioListener>();
                 }
                 else
                 {
@@ -218,13 +238,22 @@ namespace Anachronism.Gameplay
                 return;
             }
 
-            _index = (index % _teammates.Count + _teammates.Count) % _teammates.Count;
+            _index = WrapIndex(index, _teammates.Count);
             _watched = _teammates[_index];
             // Une fois par changement (pas dans LateUpdate) : la caméra éteinte de l'avatar donne la hauteur des yeux.
             Camera eye = _watched.GetComponentInChildren<Camera>(true);
             _watchedEye = eye != null ? eye.transform : _watched.transform;
             HideWatchedBody();
             WatchedChanged?.Invoke(_index, _teammates.Count);
+        }
+
+        /// <summary>Index ramené dans la liste en boucle (après le dernier, le premier ; avant le premier, le dernier).
+        /// Fonction pure ; count à 0 : renvoie 0.</summary>
+        public static int WrapIndex(int index, int count)
+        {
+            if (count <= 0)
+                return 0;
+            return (index % count + count) % count;
         }
 
         private void HideWatchedBody()
