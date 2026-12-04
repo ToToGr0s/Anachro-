@@ -76,6 +76,11 @@ namespace Anachronism.Gameplay
                 inGameUi.SetFugitive(false);
 
             OnFreeTeammatesReceived(teammates);
+
+            // Dernier fugitif capturé : la fin de partie peut arriver avant nous, PhaseChanged ne repassera pas.
+            // On applique tout de suite la vue d'ensemble, sinon le cadre resterait sur l'écran de fin.
+            if (_match != null && _match.Phase == GamePhase.End)
+                OnPhaseChanged(GamePhase.End);
         }
 
         private void OnDestroy()
