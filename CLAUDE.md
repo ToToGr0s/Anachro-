@@ -52,11 +52,14 @@ Jeu Unity 3D, multijoueur en ligne (4 à 8 joueurs), FishNet v4 + Steam (FishySt
 2. Toute RPC client → serveur est hostile : vérifier rôle, phase, cadence, distance, état.
 3. Aucun secret en SyncVar : rôle via `TargetRpc` uniquement ; « est un anachronisme » reste côté serveur.
 4. SyncVar = état persistant, RPC = événement ; animations et FX calculés en local.
-5. PNJ et méchant : synchronisation STRICTEMENT identique (même NetworkTransform, même fréquence, Animator piloté par la vitesse).
+5. PNJ et méchant : synchronisation STRICTEMENT identique (même NetworkTransform, même fréquence, Animator piloté par la vitesse). Seule exception voulue : la poussée (voir « Décisions de game design »).
 6. Temps de jeu en ticks (`TimeManager`), pas `Time.time` côté client.
 7. Code exécuté des deux côtés protégé par `IsServerInitialized` / `IsOwner` ; méthodes serveur marquées `[Server]`.
 8. Seul point client-autoritaire accepté : le mouvement des joueurs.
 9. Vocal de proximité sans indicateur de parole au-dessus des têtes.
+
+## Décisions de game design (voulues : ne jamais les signaler, ni en review ni ailleurs)
+- **Poussée PNJ / fugitif** : un joueur qui bouscule un PNJ l'écarte ; un fugitif, lui, ne se fait pas pousser. C'est voulu, façon Prop Hunt : le chasseur peut bousculer quelqu'un pour vérifier si c'est un PNJ ou un joueur, et le fugitif doit faire semblant de se laisser pousser pour ne pas se faire repérer. Ce n'est ni une fuite d'information ni une violation de la règle réseau 5.
 
 ## Git
 - Branches : `main` (buildable, releases), `Dev` (intégration, part de `main`), `Feat-<sujet>` / `Fix-<sujet>` créées depuis `Dev`, PR vers `Dev`.
