@@ -14,9 +14,6 @@ namespace Anachronism.Core
         /// <summary>Un réglage a changé (à sauvegarder).</summary>
         public static event Action Changed;
 
-        /// <summary>settings.json vient d'être écrit.</summary>
-        public static event Action Saved;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Load()
         {
@@ -25,11 +22,7 @@ namespace Anachronism.Core
             ApplySavedDisplay();
         }
 
-        public static void Save()
-        {
-            SettingsStore.SaveSettings(_data);
-            Saved?.Invoke();
-        }
+        public static void Save() => SettingsStore.SaveSettings(_data);
 
         public static bool IsFullScreen
         {

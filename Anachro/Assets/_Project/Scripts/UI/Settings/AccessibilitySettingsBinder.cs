@@ -5,22 +5,14 @@ namespace Anachronism.UI
 {
     public sealed class AccessibilitySettingsBinder : ISettingsBinder
     {
-        // Le curseur est en pourcentage, le réglage en facteur (1 = 100 %).
-        private const float PercentScale = 100f;
+        private readonly PercentSliderBinding _textScaleSlider;
 
-        private readonly Slider _textScaleSlider;
+        public AccessibilitySettingsBinder(VisualElement menu) =>
+            _textScaleSlider = new PercentSliderBinding(menu, "textScaleSlider",
+                () => PreferencesService.TextScale, value => PreferencesService.TextScale = value);
 
-        public AccessibilitySettingsBinder(VisualElement menu)
-        {
-            _textScaleSlider = menu.Q<Slider>("textScaleSlider");
-            _textScaleSlider.RegisterValueChangedCallback(OnTextScaleChanged);
-        }
+        public void Refresh() => _textScaleSlider.Refresh();
 
-        public void Refresh() => _textScaleSlider.SetValueWithoutNotify(PreferencesService.TextScale * PercentScale);
-
-        public void Dispose() => _textScaleSlider.UnregisterValueChangedCallback(OnTextScaleChanged);
-
-        private void OnTextScaleChanged(ChangeEvent<float> changed) =>
-            PreferencesService.TextScale = changed.newValue / PercentScale;
+        public void Dispose() => _textScaleSlider.Dispose();
     }
 }
