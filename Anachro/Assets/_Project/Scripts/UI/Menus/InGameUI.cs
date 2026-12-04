@@ -23,6 +23,9 @@ namespace Anachronism
         public bool IsPaused => pauseGroup.style.display == DisplayStyle.Flex
                                 || popUpGroup.style.display == DisplayStyle.Flex
                                 || Settings.style.display == DisplayStyle.Flex;
+
+        // Saisie d'une touche dans les options : Échap l'annule, il ne doit pas aussi reculer d'un menu.
+        public bool IsCapturingKeys => _settingsController.IsCapturingKeys;
         
         //in game
         private VisualElement inGameUIGroup;
@@ -192,7 +195,9 @@ namespace Anachronism
         }
             
         //settings
-        private void OnClose(ClickEvent clicked)
+        private void OnClose(ClickEvent clicked) => CloseSettings();
+
+        private void CloseSettings()
         {
             _settingsController.Save();
             OpenMenu(pauseGroup);
@@ -262,6 +267,24 @@ namespace Anachronism
             isPopUpOpen = false;
             OpenMenu(inGameUIGroup);
             GameMenuState.SetOpen(false);
+        }
+
+        // Échap recule d'un cran : options ou pop-up → menu pause → jeu.
+        public void Back()
+        {
+            if (Settings.style.display == DisplayStyle.Flex)
+            {
+                CloseSettings();
+            }
+            else if (isPopUpOpen)
+            {
+                CloseMenu(popUpGroup);
+                isPopUpOpen = false;
+            }
+            else
+            {
+                ClosePause();
+            }
         }
 
         //pop up

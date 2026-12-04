@@ -4,6 +4,7 @@ using FishNet.Managing;
 using System.Collections.Generic;
 using FishNet.Transporting;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using UnityEngine.SceneManagement;
 using UnitySceneManager = UnityEngine.SceneManagement.SceneManager;
@@ -252,6 +253,12 @@ namespace Anachronism.UI
                 RefreshHome();
             else if (screen == MenuScreen.Lobby)
                 RefreshLobby();
+
+            // Échap dans les options : retour à l'écran d'avant, sauf s'il annule la saisie d'une touche.
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && _settingsMenu.style.display == DisplayStyle.Flex
+                && !_settingsController.IsCapturingKeys)
+                OnSettingsCloseClicked();
         }
 
         private MenuScreen GetScreen()

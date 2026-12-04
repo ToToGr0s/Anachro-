@@ -17,6 +17,7 @@ namespace Anachronism.UI
         private const string SavedLabelVisibleClass = "settings-menu__saved--visible";
 
         private readonly ISettingsBinder[] _binders;
+        private readonly KeyBindingsBinder _keyBindings;
         private readonly Label _savedLabel;
         private readonly TooltipPresenter _tooltips;
         private readonly IVisualElementScheduledItem _pendingSave;
@@ -26,13 +27,14 @@ namespace Anachronism.UI
 
         public SettingsMenuController(VisualElement menu)
         {
+            _keyBindings = new KeyBindingsBinder(menu);
             _binders = new ISettingsBinder[]
             {
                 new AudioSettingsBinder(menu),
                 new VoiceSettingsBinder(menu),
                 new GraphicsSettingsBinder(menu),
                 new ControlsSettingsBinder(menu),
-                new KeyBindingsBinder(menu),
+                _keyBindings,
                 new AccessibilitySettingsBinder(menu)
             };
             _savedLabel = menu.Q<Label>("savedLabel");
@@ -46,6 +48,9 @@ namespace Anachronism.UI
             GameSettings.Changed += OnSettingsChanged;
             KeyBindings.Changed += OnBindingsChanged;
         }
+
+        /// <summary>Échap sert à annuler la saisie d'une touche : l'écran ne doit pas fermer le menu.</summary>
+        public bool IsCapturingKeys => _keyBindings.IsCapturingKeys;
 
         // Relu à chaque ouverture : F11 ou un micro branché entre-temps changent ce qu'il faut afficher.
         public void Refresh()

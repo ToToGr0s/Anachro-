@@ -164,7 +164,7 @@ namespace Anachronism.UI
             RefreshToolCooldowns();
         }
 
-        // Échap ouvre et ferme le menu d'Hanaé ; en ligne seulement (au lobby compris), comme l'ancien menu pause.
+        // Échap ouvre le menu d'Hanaé puis y recule d'un cran ; en ligne seulement (au lobby compris), comme l'ancien menu pause.
         private void UpdatePause()
         {
             bool isOnline = _networkManager.IsClientStarted;
@@ -176,12 +176,12 @@ namespace Anachronism.UI
             }
 
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame || _ui.IsCapturingKeys)
                 return;
 
             if (_ui.IsPaused)
             {
-                _ui.ClosePause();
+                _ui.Back();
             }
             else if (isOnline)
             {

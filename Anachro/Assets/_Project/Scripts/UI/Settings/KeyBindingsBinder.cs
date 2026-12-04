@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Anachronism.Core;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
@@ -42,6 +43,13 @@ namespace Anachronism.UI
         private readonly List<Row> _rows = new();
         private readonly Button _resetButton;
         private InputActionRebindingExtensions.RebindingOperation _operation;
+        private int _rebindEndFrame = -1;
+
+        /// <summary>
+        /// Une touche est attendue, ou la saisie vient de finir à cette image : l'Échap qui l'annule ne doit pas aussi
+        /// fermer le menu (les écrans lisent Échap dans leur Update, après l'annulation).
+        /// </summary>
+        public bool IsCapturingKeys => _operation != null || _rebindEndFrame == Time.frameCount;
 
         public KeyBindingsBinder(VisualElement menu)
         {
@@ -115,6 +123,7 @@ namespace Anachronism.UI
         {
             _operation.Dispose();
             _operation = null;
+            _rebindEndFrame = Time.frameCount;
             row.Key.RemoveFromClassList(ListeningClass);
             if (wasEnabled)
                 row.Action.Enable();
