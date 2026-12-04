@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Anachronism.Gameplay
@@ -17,12 +18,29 @@ namespace Anachronism.Gameplay
         private const float GroundProbeDistance = 0.06f; // en dessous de cette distance, on est "au sol"
         private const float MaxDeltaTime = 0.05f;        // evite de traverser le decor apres un gros lag
         private const int MaxSlideIterations = 4;
+        private const float Epsilon = 0.0001f;           // longueur (ou longueur au carre) consideree comme nulle
+        private const float MinStepRise = 0.01f;         // marche plus basse : pas la peine de soulever le joueur
+        // Deux joueurs qui se chevauchent s'ecartent chacun de cette part : a deux, ils se separent completement.
+        private const float PlayerSeparationShare = 0.5f;
+        private const int OverlapBufferSize = 16;
+        private const int CharacterHitBufferSize = 16;
 
         // Large : au milieu d'un groupe de PNJ, le sol pouvait sortir des 8 premiers et n'était plus repoussé.
-        private readonly Collider[] _overlaps = new Collider[16];
+        private readonly Collider[] _overlaps = new Collider[OverlapBufferSize];
+        // Joueur ou non, pour chaque capsule de personnage déjà croisée : TryGetComponent une seule fois par collider.
+        private readonly Dictionary<Collider, bool> _isPlayerCache = new Dictionary<Collider, bool>();
+        // Au-delà, le cache est vidé (PNJ détruits, avatars repartis) : il se reremplit au fil des contacts.
+        private const int MaxPlayerCacheSize = 128;
+        // Résultats des casts sur les personnages (plusieurs, pour écarter les triggers qui ne sont pas des corps).
+        private readonly RaycastHit[] _characterHits = new RaycastHit[CharacterHitBufferSize];
+        private bool _hasWarnedFullBuffer;
 
         private CapsuleCollider _capsule;
-        private int _characterLayer;
+        // Décor : tout sauf la couche Character. Les personnages (joueurs, PNJ) sont testés à part : ils bloquent le
+        // joueur, mais un PNJ ne le pousse jamais (c'est l'hôte qui écarte le PNJ, PlayerNpcPusher).
+        private int _worldMask = ~0;
+        // Couche Character (0 si absente). Les joueurs y ont une capsule trigger, d'où QueryTriggerInteraction.Collide.
+        private int _characterMask;
         private Transform _cameraTransform;
         private Vector3 _cameraBaseLocalPosition;
         private float _cameraOffsetY; // decalage visuel de la camera (<= 0 apres une montee), ramene vers 0 en douceur
@@ -55,7 +73,16 @@ namespace Anachronism.Gameplay
             if (_body == null)
                 _body = transform;
 
-            _characterLayer = LayerMask.NameToLayer("Character");
+            int characterLayer = LayerMask.NameToLayer("Character");
+            if (characterLayer >= 0)
+            {
+                _worldMask = ~(1 << characterLayer);
+                _characterMask = 1 << characterLayer;
+            }
+            else
+            {
+                Debug.LogError("CharacterMovement: couche « Character » introuvable (Project Settings > Tags and Layers) : les joueurs se traversent et les PNJ sont traités comme le décor.", this);
+            }
 
             _capsule = _body.GetComponent<CapsuleCollider>();
             if (_capsule == null)
@@ -68,6 +95,13 @@ namespace Anachronism.Gameplay
             // Taille de la capsule : celle du prefab, rien n'est imposé ici.
             // Trigger: nos propres requetes (qui ignorent les triggers) ne tapent jamais dans notre capsule
             _capsule.isTrigger = true;
+
+            // Poussée des PNJ (PlayerNpcPusher) ajoutée par code sur la racine, à côté de la capsule : rien à brancher dans
+            // le prefab du joueur. Elle sert aussi de repère « ceci est un joueur » (voir IsPlayer).
+            // Réglages donnés directement : PlayerNpcPusher n'a rien à chercher, où que soit ce script par rapport au corps.
+            if (!_body.TryGetComponent(out PlayerNpcPusher pusher))
+                pusher = _body.gameObject.AddComponent<PlayerNpcPusher>();
+            pusher.Init(_settings);
 
             Camera cam = _body.GetComponentInChildren<Camera>();
             if (cam != null)
@@ -103,6 +137,7 @@ namespace Anachronism.Gameplay
             _isSprinting = false;
             _isRunning = false;
             _isLocked = false;
+            _isPlayerCache.Clear();
         }
 
         // ---------- Geometrie de la capsule et requetes ----------
@@ -118,8 +153,62 @@ namespace Anachronism.Gameplay
         private bool CastCapsule(Vector3 position, Vector3 direction, float distance, out RaycastHit hit)
         {
             GetCapsule(position, out Vector3 bottom, out Vector3 top);
-            return Physics.CapsuleCast(bottom, top, Radius, direction, out hit, distance, ~0, QueryTriggerInteraction.Ignore);
+            bool hasHit = Physics.CapsuleCast(bottom, top, Radius, direction, out hit, distance, _worldMask, QueryTriggerInteraction.Ignore);
+
+            // Personnages : obstacles comme le décor (on ne traverse ni joueur ni PNJ). Plusieurs résultats, pour écarter
+            // ce qui n'est pas un corps (voir IsCharacterBody) sans masquer un vrai obstacle derrière.
+            if (_characterMask == 0)
+                return hasHit;
+
+            int count = Physics.CapsuleCastNonAlloc(bottom, top, Radius, direction, _characterHits, distance, _characterMask,
+                QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _characterHits.Length);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit character = _characterHits[i];
+                // Déjà chevauché au départ (distance 0, point nul) : ignoré, comme le fait CapsuleCast. Notre propre
+                // capsule en fait partie.
+                if (character.distance <= 0f && character.point == Vector3.zero)
+                    continue;
+                if (character.collider == _capsule || !IsCharacterBody(character.collider))
+                    continue;
+                if (hasHit && character.distance >= hit.distance)
+                    continue;
+
+                hit = character;
+                hasHit = true;
+            }
+            return hasHit;
         }
+
+        // Corps d'un personnage : un joueur (repère explicite) ou un PNJ (capsule pleine). Un autre trigger posé un jour
+        // sur la couche Character (zone, hitbox) ne doit pas bloquer le joueur.
+        private bool IsCharacterBody(Collider other) => !other.isTrigger || IsPlayer(other);
+
+        // Tampon plein : des personnages seraient ignorés en silence dans une foule. Signalé une seule fois.
+        private void WarnIfFull(int count, int capacity)
+        {
+            if (count < capacity || _hasWarnedFullBuffer)
+                return;
+            _hasWarnedFullBuffer = true;
+            Debug.LogWarning($"CharacterMovement: plus de {capacity} collisions autour du joueur, certaines sont ignorées.", this);
+        }
+
+        // Repère explicite d'un joueur : sa capsule porte PlayerNpcPusher (ajouté dans Awake sur tous les avatars, même
+        // ceux des autres). Tout autre personnage de la couche Character est un PNJ. Ne dépend pas du réglage trigger.
+        private bool IsPlayer(Collider other)
+        {
+            if (_isPlayerCache.TryGetValue(other, out bool isPlayer))
+                return isPlayer;
+
+            if (_isPlayerCache.Count >= MaxPlayerCacheSize)
+                _isPlayerCache.Clear();
+            isPlayer = other.TryGetComponent(out PlayerNpcPusher _);
+            _isPlayerCache[other] = isPlayer;
+            return isPlayer;
+        }
+
+        private bool IsCharacter(Collider other) => (_characterMask & (1 << other.gameObject.layer)) != 0;
 
         // Vrai si on touche un sol praticable. La normale du cast est fausse sur les aretes
         // (elle parait inclinee): on relit la vraie surface avec un rayon vertical.
@@ -128,9 +217,11 @@ namespace Anachronism.Gameplay
             normal = Vector3.up;
             hitDistance = 0f;
             if (!CastCapsule(position, Vector3.down, distance, out RaycastHit hit)) return false;
+            // La tête d'un joueur ou d'un PNJ n'est pas un sol : on en glisse (voir SlideMove).
+            if (IsCharacter(hit.collider)) return false;
 
             normal = hit.normal;
-            if (Physics.Raycast(hit.point + Vector3.up * 0.1f, Vector3.down, out RaycastHit surface, 0.3f, ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(hit.point + Vector3.up * 0.1f, Vector3.down, out RaycastHit surface, 0.3f, _worldMask, QueryTriggerInteraction.Ignore))
                 normal = surface.normal;
 
             hitDistance = hit.distance;
@@ -144,7 +235,8 @@ namespace Anachronism.Gameplay
             for (int pass = 0; pass < 2; pass++)
             {
                 GetCapsule(position, out Vector3 bottom, out Vector3 top);
-                int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, ~0, QueryTriggerInteraction.Ignore);
+                int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _worldMask, QueryTriggerInteraction.Ignore);
+                WarnIfFull(count, _overlaps.Length);
                 if (count == 0) return;
 
                 for (int i = 0; i < count; i++)
@@ -154,22 +246,77 @@ namespace Anachronism.Gameplay
                             other, other.transform.position, other.transform.rotation,
                             out Vector3 direction, out float distance))
                     {
-                        // Un autre personnage (joueur, PNJ) ne pousse qu'à l'horizontale : posé un peu plus haut (NavMesh
-                        // approximatif) ou en plein saut, il enfonçait nos pieds sous le sol, que les casts ne voient plus.
-                        if (other.gameObject.layer == _characterLayer)
-                        {
-                            direction.y = 0f;
-                            if (direction.sqrMagnitude < 0.0001f)
-                                continue;
-                            direction.Normalize();
-                        }
-
                         // + SkinWidth: pile contre la surface, les casts ne la detectent plus (le sol "disparait",
                         // la gravite s'accumule et le joueur reste enfonce). Avec la marge, il est pose normalement.
                         position += direction * (distance + SkinWidth);
                     }
                 }
             }
+        }
+
+        // Déjà dans un PNJ (coincé entre deux joueurs, latence) : les casts ignorent ce qu'on chevauche, on le traverserait.
+        // On retire du mouvement la part qui s'enfonce vers son centre, sans jamais nous déplacer (un PNJ ne pousse pas).
+        private Vector3 HoldBackFromNpcs(Vector3 position, Vector3 move)
+        {
+            if (_characterMask == 0)
+                return move;
+
+            GetCapsule(position, out Vector3 bottom, out Vector3 top);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _overlaps.Length);
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = _overlaps[i];
+                if (other == _capsule || IsPlayer(other))
+                    continue;
+
+                Vector3 toNpc = other.bounds.center - position;
+                toNpc.y = 0f;
+                if (toNpc.sqrMagnitude < Epsilon)
+                    continue;
+
+                toNpc.Normalize();
+                float inward = Vector3.Dot(move, toNpc);
+                if (inward > 0f)
+                    move -= toNpc * inward;
+            }
+            return move;
+        }
+
+        // Deux joueurs qui se chevauchent (latence, apparition au même endroit) : chacun s'écarte de la moitié, à
+        // l'horizontale, sur sa propre machine. Sans ça, les casts ignorant ce qui chevauche au départ, ils se
+        // traverseraient. Les PNJ (capsule non trigger) sont laissés : ils ne poussent pas le joueur, l'hôte les écarte.
+        private void SeparateFromPlayers(ref Vector3 position)
+        {
+            if (_characterMask == 0)
+                return;
+
+            GetCapsule(position, out Vector3 bottom, out Vector3 top);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, Radius, _overlaps, _characterMask, QueryTriggerInteraction.Collide);
+            WarnIfFull(count, _overlaps.Length);
+            Vector3 separation = Vector3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = _overlaps[i];
+                if (other == _capsule || !IsPlayer(other))
+                    continue;
+
+                if (!Physics.ComputePenetration(_capsule, position, _body.rotation,
+                        other, other.transform.position, other.transform.rotation,
+                        out Vector3 direction, out float distance))
+                    continue;
+
+                direction.y = 0f;
+                if (direction.sqrMagnitude < Epsilon)
+                    continue;
+
+                separation += direction.normalized * (distance * PlayerSeparationShare + SkinWidth);
+            }
+
+            // Par SlideMove, comme un déplacement normal : contre un mur, l'écart glisse le long au lieu d'entrer dedans.
+            // Le joueur qu'on chevauche ne bloque pas ce cast (ignoré car chevauché au départ).
+            if (separation != Vector3.zero)
+                SlideMove(ref position, separation, false, false);
         }
 
         // ---------- Collisions: collide-and-slide ----------
@@ -181,7 +328,7 @@ namespace Anachronism.Gameplay
             for (int i = 0; i < MaxSlideIterations; i++)
             {
                 float distance = move.magnitude;
-                if (distance < 0.0001f) return;
+                if (distance < Epsilon) return;
                 Vector3 direction = move / distance;
 
                 if (!CastCapsule(position, direction, distance + SkinWidth, out RaycastHit hit))
@@ -195,7 +342,20 @@ namespace Anachronism.Gameplay
                 Vector3 remaining = move - direction * travel;
 
                 Vector3 normal = hit.normal;
-                bool walkable = Vector3.Angle(normal, Vector3.up) <= _settings.MaxSlopeAngle;
+
+                // Retombée sur la tête d'un personnage : on glisse sur le côté, à l'opposé de son axe. La chute devient
+                // un glissement, qui grandit avec la gravité (pas « au sol » là-haut) : on tombe vite à côté.
+                if (verticalPass && move.y < 0f && IsCharacter(hit.collider))
+                {
+                    Vector3 away = position - hit.collider.bounds.center;
+                    away.y = 0f;
+                    if (away.sqrMagnitude < Epsilon)
+                        away = _body.forward; // pile au centre : n'importe quel côté
+                    move = away.normalized * remaining.magnitude;
+                    continue;
+                }
+
+                bool walkable = !IsCharacter(hit.collider) && Vector3.Angle(normal, Vector3.up) <= _settings.MaxSlopeAngle;
 
                 if (walkable)
                 {
@@ -220,7 +380,7 @@ namespace Anachronism.Gameplay
             Vector3 flat = new Vector3(normal.x, 0f, normal.z);
             Vector3 horizontal = new Vector3(remaining.x, 0f, remaining.z);
 
-            if (flat.sqrMagnitude > 0.0001f)
+            if (flat.sqrMagnitude > Epsilon)
             {
                 flat.Normalize();
                 float into = Vector3.Dot(horizontal, flat);
@@ -239,7 +399,7 @@ namespace Anachronism.Gameplay
         {
             Vector3 horizontal = new Vector3(remaining.x, 0f, remaining.z);
             float length = horizontal.magnitude;
-            if (length < 0.0001f) return false;
+            if (length < Epsilon) return false;
             Vector3 direction = horizontal / length;
 
             GetCapsule(position, out Vector3 bottom, out _);
@@ -248,11 +408,11 @@ namespace Anachronism.Gameplay
             // Hauteur du dessus de la marche, juste apres l'obstacle
             Vector3 origin = position + direction * (Radius + SkinWidth + 0.05f);
             origin.y = feetY + _settings.MaxStepHeight + 0.05f;
-            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit top, _settings.MaxStepHeight + 0.1f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit top, _settings.MaxStepHeight + 0.1f, _worldMask, QueryTriggerInteraction.Ignore)) return false;
             if (Vector3.Angle(top.normal, Vector3.up) > _settings.MaxSlopeAngle) return false;
 
             float rise = top.point.y - feetY + SkinWidth;
-            if (rise <= 0.01f || rise > _settings.MaxStepHeight + SkinWidth) return false;
+            if (rise <= MinStepRise || rise > _settings.MaxStepHeight + SkinWidth) return false;
 
             // Rien au-dessus de la tete
             if (CastCapsule(position, Vector3.up, rise + SkinWidth, out _)) return false;
@@ -275,6 +435,7 @@ namespace Anachronism.Gameplay
             Vector3 position = _body.position;
             float heightBeforePush = position.y;
             Depenetrate(ref position);
+            SeparateFromPlayers(ref position);
             // Repousse vers le haut (apparition dans le sol): la vitesse de chute accumulee n'a plus de sens
             if (position.y > heightBeforePush + 0.001f && _verticalVelocity < 0f)
                 _verticalVelocity = 0f;
@@ -296,14 +457,15 @@ namespace Anachronism.Gameplay
             Vector3 raw = _isLocked ? Vector3.zero : _movementInput;
             Vector3 input = Vector3.ClampMagnitude(new Vector3(raw.x, 0f, raw.z), 1f);
             Vector3 direction = _body.right * input.x + _body.forward * input.z;
-            _isRunning = _isSprinting && direction.sqrMagnitude > 0.0001f;
-            if (direction.sqrMagnitude > 0.0001f)
+            _isRunning = _isSprinting && direction.sqrMagnitude > Epsilon;
+            if (direction.sqrMagnitude > Epsilon)
             {
                 float currentSpeed = _isSprinting ? _settings.WalkSpeed * _settings.SprintMultiplier : _settings.WalkSpeed;
                 float amount = currentSpeed * dt * direction.magnitude;
                 Vector3 move = onGround
                     ? Vector3.ProjectOnPlane(direction, groundNormal).normalized * amount // suit la pente
                     : direction.normalized * amount;
+                move = HoldBackFromNpcs(position, move);
                 SlideMove(ref position, move, onGround, false);
             }
 

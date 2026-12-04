@@ -46,6 +46,14 @@ namespace Anachronism.Gameplay
         [Tooltip("Marge sur la duree d un saut avant de considerer qu il vole (s).")]
         [SerializeField, Range(0f, 3f)] private float _serverAirTimeTolerance = 0.5f;
 
+        [Header("Personnages")]
+        [Tooltip("Ecart garde par l hote entre un joueur et un PNJ qu il pousse (m). Plus grand = PNJ ecarte plus loin, poussee plus rapide.")]
+        [SerializeField, Range(0.02f, 0.5f)] private float _npcPushReach = 0.15f;
+        [Tooltip("Distance (m), au-dela du contact, ou un PNJ qui va vers le joueur commence a le contourner. Plus grand = il devie plus tot.")]
+        [SerializeField, Range(0f, 2f)] private float _npcSteerDistance = 0.6f;
+        [Tooltip("Vitesse max d un PNJ pousse, en multiple de la course du joueur. Plus bas = poussee plus douce mais le joueur peut etre freine.")]
+        [SerializeField, Range(0.5f, 3f)] private float _npcMaxPushSpeedFactor = 1.5f;
+
         public float Height => _height;
         public float Radius => _radius;
         public float WalkSpeed => _walkSpeed;
@@ -67,5 +75,8 @@ namespace Anachronism.Gameplay
         public float ServerMoveBurst => _serverMoveBurst;
         public float ServerHeightTolerance => _serverHeightTolerance;
         public float ServerAirTimeTolerance => _serverAirTimeTolerance;
+        public float NpcPushReach => _npcPushReach;
+        public float NpcSteerDistance => _npcSteerDistance;
+        public float NpcMaxPushSpeedFactor => _npcMaxPushSpeedFactor;
     }
 }
