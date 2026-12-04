@@ -125,6 +125,8 @@ namespace Anachronism.Network
                 return;
 
             _agent.SetVisual(_skinIndex.Value);
+            // Nouveau modèle, nouvel Animator : gelé lui aussi pendant la pause de debug (F7).
+            DebugPause.OnNpcSkinApplied(_agent);
         }
 
         private void Update()

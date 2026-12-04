@@ -408,6 +408,8 @@ namespace Anachronism.Network
                 TargetAssignRole(players[i], role);
             }
 
+            // Nouvelle partie : fin de la pause de debug (F7), PNJ compris, avant le passage au repérage.
+            DebugPause.Resume();
             _degradationBase.Value = 0f;
             _degradationBaseTick.Value = GameTick;
             _degradationPerSecond.Value = 0f;
