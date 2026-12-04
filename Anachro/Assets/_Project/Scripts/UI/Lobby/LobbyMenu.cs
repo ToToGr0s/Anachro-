@@ -11,7 +11,7 @@ using UnitySceneManager = UnityEngine.SceneManagement.SceneManager;
 namespace Anachronism.UI
 {
     /// <summary>
-    /// Lobby : créer une partie, rejoindre avec un code, lancer, revenir au menu principal d'Hanaé.
+    /// Lobby : créer une partie, rejoindre avec un code, lancer, quitter le jeu.
     /// Caché sur l'écran titre et le menu principal d'Hanaé, pendant la partie (son écran de jeu) et à la fin (son écran de fin).
     /// Passe par SteamLobby et MatchManager, ne modifie jamais l'état réseau lui-même (règle de code 5).
     /// </summary>
@@ -29,8 +29,6 @@ namespace Anachronism.UI
 
         // « commencer » du menu principal d'Hanaé charge cette scène : l'accueil du lobby n'apparaît que là.
         [SerializeField] private string _homeSceneName = "Lobby";
-        // « Retour » ramène au menu principal d'Hanaé.
-        [SerializeField] private string _backSceneName = "MainMenu";
 
         private UIDocument _document;
         private NetworkManager _networkManager;
@@ -192,12 +190,9 @@ namespace Anachronism.UI
 
         private void Start()
         {
-            // Un nom de scène renommé casserait « commencer » ou « Retour » sans erreur visible.
-            foreach (string sceneName in new[] { _homeSceneName, _backSceneName })
-            {
-                if (!Application.CanStreamedLevelBeLoaded(sceneName))
-                    Debug.LogError($"[LobbyMenu] Scène « {sceneName} » absente des Build Settings.", this);
-            }
+            // Un nom de scène renommé casserait « commencer » sans erreur visible.
+            if (!Application.CanStreamedLevelBeLoaded(_homeSceneName))
+                Debug.LogError($"[LobbyMenu] Scène « {_homeSceneName} » absente des Build Settings.", this);
 
             UnitySceneManager.activeSceneChanged += OnActiveSceneChanged;
             OnActiveSceneChanged(default, UnitySceneManager.GetActiveScene());
@@ -458,7 +453,7 @@ namespace Anachronism.UI
 
         private void OnLeaveClicked() => _steamLobby.LeaveGame();
 
-        private void OnQuitClicked() => UnitySceneManager.LoadScene(_backSceneName);
+        private void OnQuitClicked() => Application.Quit();
 
         private void OnOptionsClicked()
         {
