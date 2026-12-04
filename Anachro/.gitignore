@@ -115,3 +115,7 @@ InitTestScene*.unity*
 review-summary.json
 review.md
 notes.md
+
+# Créés par le package de test de perf à chaque lancement
+/[Aa]ssets/Resources/PerformanceTestRunInfo.json*
+/[Aa]ssets/Resources/PerformanceTestRunSettings.json*
