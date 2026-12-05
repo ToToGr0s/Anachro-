@@ -26,5 +26,8 @@ EditorBuildSettings:
   - enabled: 1
     path: "Assets/_Project/Scenes/Maps/March\xE9.unity"
     guid: fb2020101994b374dbc4bd5344c57502
+  - enabled: 1
+    path: Assets/_Project/Scenes/Maps/Bar.unity
+    guid: 38752fe70bfe6644fbfdb89795dff612
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
